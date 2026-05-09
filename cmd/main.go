@@ -1,3 +1,5 @@
 package main
 
-import "aggregator/internal/cmd"
+var cassDB Client
+cassDB, err = db.NewClient(ctx, 5, cfg)
+defer cassDB.Close()
