@@ -5,13 +5,16 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"aggregator/pkg/config"
 	"aggregator/pkg/db"
 
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
@@ -35,7 +38,9 @@ func main() {
 	}
 	defer pool.Close()
 
-	router := gin.Default()
+	router := gin.New()
+	router.Use(gin.Logger(), gin.Recovery(), cors.New(corsConfig()))
+
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
@@ -56,4 +61,18 @@ func main() {
 		log.Printf("shutdown: %v", err)
 	}
 	log.Println("server stopped")
+}
+
+// corsConfig разрешает запросы с frontend origin (CORS_ORIGINS, через запятую).
+func corsConfig() cors.Config {
+	origins := os.Getenv("CORS_ORIGINS")
+	if origins == "" {
+		origins = "http://localhost:5173"
+	}
+
+	c := cors.DefaultConfig()
+	c.AllowOrigins = strings.Split(origins, ",")
+	c.AllowHeaders = append(c.AllowHeaders, "Authorization")
+	c.AllowCredentials = true
+	return c
 }
