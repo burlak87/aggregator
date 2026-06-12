@@ -48,3 +48,16 @@
 **Что осталось / блокеры:**
 - pgxpool создаётся лениво (без живой БД старт проходит) — реальная проверка соединения появится с TASK-002 (docker compose) и TASK-041.
 - internal/cmd/{aggregator,server,bot}.go по-прежнему пустые — это scope TASK-045.
+
+### 2026-06-12 — TASK-002: Docker Compose для локальной разработки
+**Статус:** done
+**Что сделано:**
+- `docker-compose.yml`: сервисы postgres (16-alpine), redis (7-alpine), app; healthcheck'и; app ждёт healthy-состояния БД; volume pgdata.
+- `Dockerfile`: multi-stage сборка (golang:1.26-alpine → alpine:3.22, non-root).
+- `.env.example` задокументирован; `.env` создан; `.env` добавлен в `.gitignore`.
+- Хост-порты вынесены в переменные: POSTGRES_PORT, REDIS_PORT, APP_PORT (дефолты 5432/6379/8080).
+
+**Тесты:** `docker compose up -d --build` — все три контейнера подняты (postgres/redis healthy); `psql \l` внутри контейнера показывает базу `aggregator`; `redis-cli ping` → PONG; `curl localhost:8081/health` → `{"status":"ok"}`.
+**Коммиты:** «feat: docker compose для локальной разработки — postgres, redis, app (TASK-002)».
+**Что осталось / блокеры:**
+- На этой машине порты 5432 (локальный PostgreSQL), 5433 и 8080 (проект krampus) заняты, поэтому в `.env` выставлено POSTGRES_PORT=5434 и APP_PORT=8081. Дефолты в compose — стандартные (5432/8080).
