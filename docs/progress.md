@@ -97,3 +97,14 @@
 **Тесты:** интеграционный тест Create/ListBySource против compose-postgres — PASS (включая пропуск дубликата url); `go build ./...`, `go vet ./...` — чисто; migrate up 000002 применён.
 **Коммиты:** «feat!: миграция хранилища вакансий с Cassandra на PostgreSQL (TASK-041)».
 **Что осталось / блокеры:** CassandraHosts/Keyspace в pkg/config — уберёт TASK-042.
+
+### 2026-06-13 — TASK-005: Модель Source и CRUD-репозиторий источников
+**Статус:** done
+**Что сделано:**
+- `models.Source` (id, name, url, type website|telegram, market cis|global, is_active, last_parsed_at) — добавлена рядом с SourceConfig (конфиг парсера).
+- `internal/repository/source.go`: SourceRepo с GetAll, GetActive, GetByID, Create, UpdateLastParsedAt.
+- Миграция 000003: seed hh.ru, career.habr.com, getmatch.ru, geekjob.ru (website/cis/active, идемпотентно через ON CONFLICT).
+
+**Тесты:** migrate up — seed применён; SELECT по is_active=true возвращает 4 источника; интеграционный тест TestSourceRepoGetActive — PASS (GetActive не возвращает неактивные, GetByID и UpdateLastParsedAt работают).
+**Коммиты:** «feat: модель Source, CRUD-репозиторий и seed СНГ-источников (TASK-005)».
+**Что осталось / блокеры:** нет.
