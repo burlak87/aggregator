@@ -194,6 +194,38 @@ func (r *JobRepo) ReadAll(ctx context.Context) ([]Job, error) {
 	return scanJobs(rows)
 }
 
+// UpdateDetails дополняет вакансию данными детальной страницы.
+func (r *JobRepo) UpdateDetails(ctx context.Context, url, description, requirements string, skills []string) error {
+	if skills == nil {
+		skills = []string{}
+	}
+	_, err := r.client.Exec(ctx, `
+		UPDATE vacancies
+		SET description = $1, requirements = $2, skills = $3
+		WHERE url = $4`, description, requirements, skills, url)
+	return err
+}
+
+// ListWithoutDetails возвращает вакансии источника без описания (для дозаполнения).
+func (r *JobRepo) ListWithoutDetails(ctx context.Context, source string, limit int) ([]Job, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v
+		JOIN sources s ON s.id = v.source_id
+		WHERE s.name = $1 AND v.description = ''
+		ORDER BY v.created_at DESC
+		LIMIT $2`, source, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanJobs(rows)
+}
+
 func (r *JobRepo) ValidateKey(source, id string) error {
 	if source == "" || id == "" {
 		return fmt.Errorf("invalid key")
