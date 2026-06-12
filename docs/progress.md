@@ -1,0 +1,38 @@
+# Progress Log
+
+Лог прогресса агентов по задачам из tasks.json.
+
+## Формат записи
+
+```
+### YYYY-MM-DD — TASK-XXX: <название задачи>
+**Статус:** done | blocked | in-progress
+**Что сделано:** <краткое описание>
+**Коммиты:** <хэши или описания коммитов>
+**Что осталось / блокеры:** <если есть>
+```
+
+---
+
+## Записи
+
+<!-- Агенты добавляют записи ниже этой линии -->
+
+### 2026-06-12 — TASK-001: Инициализация Go-модуля и базовой структуры проекта
+**Статус:** done
+**Что сделано:**
+- Исправлена директива версии в go.mod: `go 1.26.2` → `go 1.26` (тулчейн go1.26.4).
+- Добавлены прямые зависимости: gin v1.12.0, gorm v1.31.1, go-redis/v9 v9.20.1, chromedp v0.15.1, godotenv v1.5.1 (colly уже был). Создан `deps.go` с blank-импортами, чтобы `go mod tidy` не удалял ещё не используемые пакеты.
+- Создана директория `configs/`; структура cmd/, internal/, pkg/, configs/ соответствует стандарту.
+- Восстановлена компиляция (тест-шаг `go build ./...` без этого не проходил, пересекается с TASK-039):
+  - `cmd/main.go` — валидная `main()` (минимальная заглушка: godotenv.Load + log);
+  - `internal/repository/vacancy.go` — удалены дублирующие объявления Job/JobRepo/NewJobRepo и методов Delete/BatchInsert/ListBySource/ReadAll; оставлена расширенная версия из `vacancySort.go` (как предписано в TASK-039);
+  - `internal/repository/vacancySort.go` — исправлен синтаксис `j.ID == (gocql.UUID{})`;
+  - `internal/service/vacancy_cleaner.go` — строковый `v.ID` парсится в `gocql.UUID` перед `repo.Delete`.
+
+**Тесты:** `go build ./...` — без ошибок; `go mod tidy` — go.sum актуален; все директории (cmd/, internal/models, internal/service, internal/repository, internal/parser, pkg/, configs/) на месте.
+**Коммиты:** «fix: восстановить компиляцию проекта», «chore: исправить директиву go и добавить базовые зависимости (TASK-001)», «docs: TASK-001 done».
+**Что осталось / блокеры:**
+- TASK-039 этими правками выполнен на ~90% (осталось `go vet ./...` и, по критериям, main() с config load + db connect + server start — пересекается с TASK-045).
+- `cmd/main.go` — пока заглушка; полноценный bootstrap — TASK-045.
+- Миграция с Cassandra на PostgreSQL (TASK-041) не начата: репозиторий по-прежнему на gocql.
