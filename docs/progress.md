@@ -72,3 +72,15 @@
 **Тесты:** сервер запущен на :18099; `curl /health` → 200 `{"status":"ok"}`; ответ с `Origin: http://localhost:5173` содержит `Access-Control-Allow-Origin`; в логах строки GIN с методом/путём/статусом. Docker-образ app пересобран.
 **Коммиты:** «feat: CORS middleware и явные Logger/Recovery для HTTP-сервера (TASK-004)».
 **Что осталось / блокеры:** нет. Маршруты API будут регистрироваться через internal/router в TASK-044.
+
+### 2026-06-13 — TASK-003: Миграции БД (golang-migrate), схема users/sources/vacancies
+**Статус:** done
+**Что сделано:**
+- Установлен migrate CLI (v4.19.1, тег postgres); добавлены make-цели migrate-install/up/down/version (старые cassandra-цели из makefile удалены — в русле TASK-041).
+- `migrations/000001_init_schema.{up,down}.sql`: таблицы users, sources, vacancies со всеми полями из PRD (раздел 8) + password_hash в users (нужен для TASK-013, nullable для OAuth).
+- Enum'ы реализованы CHECK-констрейнтами; uuid через gen_random_uuid(); FK vacancies.source_id → sources ON DELETE CASCADE.
+- Индексы: vacancies(url) UNIQUE, vacancies(source_id), vacancies(market), vacancies(published_at DESC).
+
+**Тесты:** migrate up — таблицы созданы (\dt: users, sources, vacancies); \d vacancies — все колонки PRD и индексы на месте; migrate down -all — таблицы удалены; повторный up — схема восстановлена и оставлена применённой.
+**Коммиты:** «feat: миграции golang-migrate — схема users, sources, vacancies (TASK-003)».
+**Что осталось / блокеры:** seed-данные sources — scope TASK-005.
