@@ -119,3 +119,15 @@
 **Тесты:** `go test ./internal/helpers/` — 4 теста PASS, включая «HTML с двумя карточками → 2 VacancyMap»; build+vet чисто.
 **Коммиты:** «fix: ExtractWithGoquery собирает один VacancyMap; списки — через ExtractListWithGoquery (TASK-040)».
 **Что осталось / блокеры:** тест-шаг «запусти реальный парсер hh.ru» отложен — конфиги селекторов hh.ru и запуск парсера end-to-end появятся в TASK-006/TASK-046.
+
+### 2026-06-13 — TASK-006: Парсер вакансий hh.ru (список по стеку)
+**Статус:** done
+**Что сделано:**
+- `internal/parser/hh.go`: HHParser — пагинация (?page=N до пустой страницы, cap MaxPages=40), случайная задержка 1–3 с, ротация 10 User-Agent, Accept-Language ru.
+- Селекторы по data-qa (vacancy-serp__vacancy, serp-item__title, vacancy-employer, vacancy-address); зарплата извлекается регуляркой из текста карточки («150 000 – 200 000 ₽», «от/до X», валюты ₽/$/€/₸/Br/сом), т.к. CSS-классы hh хэшированы. Рекламные карточки adsrv.hh.ru пропускаются.
+- repository.Job расширен: location, salary_max, currency (+ insert/select/scan).
+- `cmd/parser/main.go`: флаги --source/--stack/--pages, сохранение BatchInsert (ON CONFLICT url DO NOTHING), обновление sources.last_parsed_at; SourceRepo.GetByName.
+
+**Тесты:** unit (зарплата/страница/ротация UA) — PASS; live-запуск `go run ./cmd/parser --source=hh --stack=golang --pages=2` — 40 вакансий со страниц 0–1 сохранены (67 всего с учётом ротации выдачи); повторный запуск дубликатов не создаёт (url UNIQUE); в выборке корректные title/company/salary/url; last_parsed_at заполнен.
+**Коммиты:** «feat: парсер вакансий hh.ru с пагинацией, ротацией UA и сохранением в БД (TASK-006)».
+**Что осталось / блокеры:** published_at с карточки выдачи hh не извлекается (нет даты в текущей вёрстке списка) — будет заполняться детальным парсером (TASK-007). Общая ротация UA/прокси для FetchWithColly — TASK-046.
