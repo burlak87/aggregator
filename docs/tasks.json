@@ -870,7 +870,7 @@
         "Ожидаемый результат: проект компилируется"
       ],
       "dependencies": ["TASK-001"],
-      "status": "pending"
+      "status": "done"
     },
 
     {

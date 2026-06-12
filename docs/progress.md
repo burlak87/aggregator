@@ -36,3 +36,15 @@
 - TASK-039 этими правками выполнен на ~90% (осталось `go vet ./...` и, по критериям, main() с config load + db connect + server start — пересекается с TASK-045).
 - `cmd/main.go` — пока заглушка; полноценный bootstrap — TASK-045.
 - Миграция с Cassandra на PostgreSQL (TASK-041) не начата: репозиторий по-прежнему на gocql.
+
+### 2026-06-12 — TASK-039: [BUGFIX] Исправить критические ошибки компиляции
+**Статус:** done
+**Что сделано:**
+- Дубли Job/JobRepo и синтаксические ошибки в vacancySort.go устранены ещё в рамках TASK-001 (см. запись выше).
+- `cmd/main.go` — полноценный bootstrap: godotenv → config.Load() → db.NewClientPostgres (pgx-пул) → gin-сервер с GET /health на cfg.HTTPPort → graceful shutdown по SIGINT/SIGTERM.
+
+**Тесты:** `go build ./...` — без ошибок; `go vet ./...` — чисто. Smoke-тест: сервер стартует на :18099, `curl /health` → `{"status":"ok"}` (200).
+**Коммиты:** «feat: полноценная точка входа — config, postgres pool, HTTP-сервер с /health (TASK-039)».
+**Что осталось / блокеры:**
+- pgxpool создаётся лениво (без живой БД старт проходит) — реальная проверка соединения появится с TASK-002 (docker compose) и TASK-041.
+- internal/cmd/{aggregator,server,bot}.go по-прежнему пустые — это scope TASK-045.
