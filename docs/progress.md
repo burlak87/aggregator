@@ -84,3 +84,16 @@
 **Тесты:** migrate up — таблицы созданы (\dt: users, sources, vacancies); \d vacancies — все колонки PRD и индексы на месте; migrate down -all — таблицы удалены; повторный up — схема восстановлена и оставлена применённой.
 **Коммиты:** «feat: миграции golang-migrate — схема users, sources, vacancies (TASK-003)».
 **Что осталось / блокеры:** seed-данные sources — scope TASK-005.
+
+### 2026-06-13 — TASK-041: Миграция хранилища с Cassandra на PostgreSQL
+**Статус:** done
+**Что сделано:**
+- `internal/repository/vacancy.go` переписан на pgx/v5 (интерфейс db.ClientPostgres): Create, BatchInsert, GetByID, Update, UpdateRank, Delete, DeleteBySource, ListBySource, ReadAll, ValidateKey. ID — строковый uuid; источник резолвится по имени с автосозданием (ensureSource); вставка с ON CONFLICT (url) DO NOTHING.
+- Миграция 000002 добавила в vacancies служебные поля match_score, rank, shadow_reason, metadata (перенос из Cassandra-схемы).
+- Удалены: pkg/db/cassandra.go, pkg/db/clickhouse.go (пустой; ClickHouse решено не использовать — аналитика TASK-028 кэшируется в Redis), internal/repository/vacancySort.go, cassandra.cql; gocql убран из go.mod.
+- postgres.sql — справочный указатель на migrations/.
+- vacancy_cleaner.go упрощён (строковые ID без gocql).
+
+**Тесты:** интеграционный тест Create/ListBySource против compose-postgres — PASS (включая пропуск дубликата url); `go build ./...`, `go vet ./...` — чисто; migrate up 000002 применён.
+**Коммиты:** «feat!: миграция хранилища вакансий с Cassandra на PostgreSQL (TASK-041)».
+**Что осталось / блокеры:** CassandraHosts/Keyspace в pkg/config — уберёт TASK-042.

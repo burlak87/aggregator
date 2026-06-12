@@ -919,7 +919,7 @@
         "Ожидаемый результат: вакансии хранятся в PostgreSQL, Cassandra-код удалён"
       ],
       "dependencies": ["TASK-039", "TASK-003"],
-      "status": "pending"
+      "status": "done"
     },
 
     {
