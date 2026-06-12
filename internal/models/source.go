@@ -21,6 +21,9 @@ type SourceConfig struct {
 	BotToken      string
 	APIKey        string
 	HasDetailPage bool
-	Fields        []FieldConfig
-	DetailFields  []FieldConfig
+	// ListSelector — CSS-селектор контейнера карточки вакансии на странице-списке.
+	// Если задан, парсер извлекает все карточки; иначе страница считается детальной.
+	ListSelector string
+	Fields       []FieldConfig
+	DetailFields []FieldConfig
 }
