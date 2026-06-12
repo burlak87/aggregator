@@ -61,3 +61,14 @@
 **Коммиты:** «feat: docker compose для локальной разработки — postgres, redis, app (TASK-002)».
 **Что осталось / блокеры:**
 - На этой машине порты 5432 (локальный PostgreSQL), 5433 и 8080 (проект krampus) заняты, поэтому в `.env` выставлено POSTGRES_PORT=5434 и APP_PORT=8081. Дефолты в compose — стандартные (5432/8080).
+
+### 2026-06-12 — TASK-004: Базовый HTTP-сервер Gin с health-check и middleware
+**Статус:** done
+**Что сделано:**
+- `cmd/main.go`: явные gin.Logger() и gin.Recovery() вместо gin.Default(), добавлен CORS middleware (gin-contrib/cors).
+- CORS-origin'ы читаются из ENV `CORS_ORIGINS` (default `http://localhost:5173`), разрешён заголовок Authorization и credentials.
+- Порт сервера — из ENV `HTTP_PORT` (default :8080), GET /health → `{"status":"ok"}` (реализовано в TASK-039).
+
+**Тесты:** сервер запущен на :18099; `curl /health` → 200 `{"status":"ok"}`; ответ с `Origin: http://localhost:5173` содержит `Access-Control-Allow-Origin`; в логах строки GIN с методом/путём/статусом. Docker-образ app пересобран.
+**Коммиты:** «feat: CORS middleware и явные Logger/Recovery для HTTP-сервера (TASK-004)».
+**Что осталось / блокеры:** нет. Маршруты API будут регистрироваться через internal/router в TASK-044.

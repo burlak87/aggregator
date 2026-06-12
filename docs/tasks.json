@@ -101,7 +101,7 @@
         "Ожидаемый результат: сервер работает, все middleware активны"
       ],
       "dependencies": ["TASK-001"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-005",
