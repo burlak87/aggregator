@@ -44,8 +44,15 @@ func (r *SourceRepo) GetActive(ctx context.Context) ([]models.Source, error) {
 }
 
 func (r *SourceRepo) GetByID(ctx context.Context, id string) (*models.Source, error) {
-	rows, err := r.client.Query(ctx, `
-		SELECT `+sourceColumns+` FROM sources WHERE id = $1::uuid`, id)
+	return r.getOne(ctx, `SELECT `+sourceColumns+` FROM sources WHERE id = $1::uuid`, id)
+}
+
+func (r *SourceRepo) GetByName(ctx context.Context, name string) (*models.Source, error) {
+	return r.getOne(ctx, `SELECT `+sourceColumns+` FROM sources WHERE name = $1`, name)
+}
+
+func (r *SourceRepo) getOne(ctx context.Context, query string, arg any) (*models.Source, error) {
+	rows, err := r.client.Query(ctx, query, arg)
 	if err != nil {
 		return nil, err
 	}

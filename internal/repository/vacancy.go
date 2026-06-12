@@ -18,9 +18,12 @@ type Job struct {
 	ID           string            `json:"id"`
 	Title        string            `json:"title"`
 	Company      string            `json:"company"`
+	Location     string            `json:"location"`
 	URL          string            `json:"url"`
 	Description  string            `json:"description"`
-	Salary       int               `json:"salary"`
+	Salary       int               `json:"salary"` // salary_min
+	SalaryMax    int               `json:"salary_max"`
+	Currency     string            `json:"currency"`
 	Published    time.Time         `json:"published"`
 	Metadata     map[string]string `json:"metadata"`
 	MatchScore   int               `json:"match_score"`
@@ -37,8 +40,9 @@ func NewJobRepo(client db.ClientPostgres) *JobRepo {
 	return &JobRepo{client: client}
 }
 
-const jobColumns = `v.id, s.name, v.title, v.company, v.url, v.description,
-	COALESCE(v.salary_min, 0), COALESCE(v.published_at, v.created_at), v.metadata,
+const jobColumns = `v.id, s.name, v.title, v.company, v.location, v.url, v.description,
+	COALESCE(v.salary_min, 0), COALESCE(v.salary_max, 0), v.currency,
+	COALESCE(v.published_at, v.created_at), v.metadata,
 	v.match_score, v.rank, v.is_shadow, v.shadow_reason`
 
 // ensureSource возвращает id источника по имени, создавая запись при необходимости.
@@ -60,11 +64,12 @@ func (r *JobRepo) ensureSource(ctx context.Context, name string) (string, error)
 }
 
 const insertJobSQL = `
-	INSERT INTO vacancies (id, source_id, title, company, url, description, salary_min,
+	INSERT INTO vacancies (id, source_id, title, company, location, url, description,
+	                       salary_min, salary_max, currency,
 	                       published_at, metadata, match_score, rank, is_shadow, shadow_reason)
-	VALUES (COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2, $3, $4,
-	        COALESCE(NULLIF($5, ''), 'urn:aggregator:' || gen_random_uuid()::text),
-	        $6, NULLIF($7, 0), $8, $9, $10, $11, $12, $13)
+	VALUES (COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2, $3, $4, $5,
+	        COALESCE(NULLIF($6, ''), 'urn:aggregator:' || gen_random_uuid()::text),
+	        $7, NULLIF($8, 0), NULLIF($9, 0), $10, $11, $12, $13, $14, $15, $16)
 	ON CONFLICT (url) DO NOTHING`
 
 func (r *JobRepo) insertArgs(j Job, sourceID string) []any {
@@ -76,7 +81,8 @@ func (r *JobRepo) insertArgs(j Job, sourceID string) []any {
 		published = &j.Published
 	}
 	return []any{
-		j.ID, sourceID, j.Title, j.Company, j.URL, j.Description, j.Salary,
+		j.ID, sourceID, j.Title, j.Company, j.Location, j.URL, j.Description,
+		j.Salary, j.SalaryMax, j.Currency,
 		published, j.Metadata, j.MatchScore, j.Rank, j.IsShadow, j.ShadowReason,
 	}
 }
@@ -199,8 +205,8 @@ func scanJobs(rows pgx.Rows) ([]Job, error) {
 	var jobs []Job
 	for rows.Next() {
 		var j Job
-		err := rows.Scan(&j.ID, &j.Source, &j.Title, &j.Company, &j.URL, &j.Description,
-			&j.Salary, &j.Published, &j.Metadata,
+		err := rows.Scan(&j.ID, &j.Source, &j.Title, &j.Company, &j.Location, &j.URL, &j.Description,
+			&j.Salary, &j.SalaryMax, &j.Currency, &j.Published, &j.Metadata,
 			&j.MatchScore, &j.Rank, &j.IsShadow, &j.ShadowReason)
 		if err != nil {
 			return nil, fmt.Errorf("scan vacancy: %w", err)
