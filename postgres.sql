@@ -1,0 +1,11 @@
+-- Справочная копия схемы PostgreSQL.
+-- Источник истины — каталог migrations/ (golang-migrate):
+--   000001_init_schema.up.sql            — users, sources, vacancies + индексы
+--   000002_vacancy_service_fields.up.sql — match_score, rank, shadow_reason, metadata
+--
+-- Применение: make migrate-up (или migrate -path migrations -database $DATABASE_URL up)
+--
+-- Прежняя Cassandra-схема (cassandra.cql) перенесена сюда:
+--   aggregator.jobs(source, id, title, description, salary, published, metadata, ...)
+--   -> vacancies(source_id -> sources, id, title, description, salary_min,
+--                published_at, metadata, match_score, rank, is_shadow, shadow_reason)

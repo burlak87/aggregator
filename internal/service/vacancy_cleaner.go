@@ -6,8 +6,6 @@ import (
 
 	"aggregator/internal/models"
 	"aggregator/internal/repository"
-
-	"github.com/gocql/gocql"
 )
 
 type VacancyCleaner struct {
@@ -28,12 +26,7 @@ func (c *VacancyCleaner) Clean(ctx context.Context, vacancies []models.Vacancy) 
 	for _, v := range vacancies {
 		check := c.checker.Check(v)
 		if check.IsShadow {
-			id, err := gocql.ParseUUID(v.ID)
-			if err != nil {
-				log.Printf("invalid shadow vacancy id source=%s id=%s err=%v", v.Source, v.ID, err)
-				continue
-			}
-			if err := c.repo.Delete(ctx, v.Source, id); err != nil {
+			if err := c.repo.Delete(ctx, v.Source, v.ID); err != nil {
 				log.Printf("delete shadow vacancy source=%s id=%s err=%v", v.Source, v.ID, err)
 				continue
 			}
