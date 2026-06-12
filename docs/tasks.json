@@ -895,7 +895,7 @@
         "Ожидаемый результат: каждая вакансия — отдельный VacancyMap с полным набором полей"
       ],
       "dependencies": ["TASK-039"],
-      "status": "pending"
+      "status": "done"
     },
 
     {

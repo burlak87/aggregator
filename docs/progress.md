@@ -108,3 +108,14 @@
 **Тесты:** migrate up — seed применён; SELECT по is_active=true возвращает 4 источника; интеграционный тест TestSourceRepoGetActive — PASS (GetActive не возвращает неактивные, GetByID и UpdateLastParsedAt работают).
 **Коммиты:** «feat: модель Source, CRUD-репозиторий и seed СНГ-источников (TASK-005)».
 **Что осталось / блокеры:** нет.
+
+### 2026-06-13 — TASK-040: [BUGFIX] Логика ExtractWithGoquery
+**Статус:** done
+**Что сделано:**
+- ExtractWithGoquery теперь собирает один VacancyMap со всеми полями и возвращает срез длиной 1 (для детальных страниц). Раньше: N записей, разделяющих одну мутируемую map.
+- Новая ExtractListWithGoquery(html, listSelector, fields) — итерация по контейнеру карточек, поля извлекаются внутри каждой карточки; карточки без required-полей пропускаются.
+- В SourceConfig добавлен ListSelector; WebScraping и TelegramScraping выбирают списочный режим при его наличии.
+
+**Тесты:** `go test ./internal/helpers/` — 4 теста PASS, включая «HTML с двумя карточками → 2 VacancyMap»; build+vet чисто.
+**Коммиты:** «fix: ExtractWithGoquery собирает один VacancyMap; списки — через ExtractListWithGoquery (TASK-040)».
+**Что осталось / блокеры:** тест-шаг «запусти реальный парсер hh.ru» отложен — конфиги селекторов hh.ru и запуск парсера end-to-end появятся в TASK-006/TASK-046.
