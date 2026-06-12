@@ -164,7 +164,7 @@
         "Ожидаемый результат: поля description, requirements, skills заполняются корректно"
       ],
       "dependencies": ["TASK-006"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-008",

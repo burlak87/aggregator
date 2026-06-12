@@ -131,3 +131,16 @@
 **Тесты:** unit (зарплата/страница/ротация UA) — PASS; live-запуск `go run ./cmd/parser --source=hh --stack=golang --pages=2` — 40 вакансий со страниц 0–1 сохранены (67 всего с учётом ротации выдачи); повторный запуск дубликатов не создаёт (url UNIQUE); в выборке корректные title/company/salary/url; last_parsed_at заполнен.
 **Коммиты:** «feat: парсер вакансий hh.ru с пагинацией, ротацией UA и сохранением в БД (TASK-006)».
 **Что осталось / блокеры:** published_at с карточки выдачи hh не извлекается (нет даты в текущей вёрстке списка) — будет заполняться детальным парсером (TASK-007). Общая ротация UA/прокси для FetchWithColly — TASK-046.
+
+### 2026-06-13 — TASK-007: Детальный парсер вакансии (description, requirements, skills)
+**Статус:** done
+**Что сделано:**
+- `internal/parser/detail.go`: ParseVacancyDetails диспетчеризует по домену — hh.ru (`[data-qa="vacancy-description"]`, `[data-qa="skills-element"]`) и career.habr.com (`.vacancy-description__text`, навыки из embedded JSON `"skills":[{"title":...}]`).
+- requirements выделяются best-effort из описания по заголовку «Требования/Ожидаем/Requirements…» (до 1500 символов).
+- Недоступная страница → ошибка без panic, поля в БД не трогаются.
+- JobRepo.UpdateDetails (description, requirements, skills text[]) и ListWithoutDetails.
+- cmd/parser: `--url=<vacancy>` (одна страница) и `--details` (дозаполнение пачкой с задержками 1–3 с).
+
+**Тесты:** unit — hh/habr/unsupported/unavailable PASS; live: реальная вакансия hh — skills={Golang}, description 4648 символов, requirements выделены; несуществующий URL — без паники; batch — 50/50 вакансий дозаполнены.
+**Коммиты:** «feat: детальный парсер вакансии — description, requirements, skills (TASK-007)».
+**Что осталось / блокеры:** live-проверка habr будет возможна после TASK-029 (парсер списка habr); разбор habr-детали покрыт unit-тестом по реальной структуре страницы.
