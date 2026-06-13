@@ -344,3 +344,14 @@
 **Тесты:** интеграционные — RedisLock: первый TryLock захватывает, второй на том же ключе отказывает, после release снова захватывает; AggregatorWorker.RunOnce с инъекцией фейковых hh/tg-парсеров сохраняет 2 вакансии и обновляет last_parsed_at обоих источников. Live-демо лока: worker-1 acquired=true, параллельный worker-2=false, worker-3 после release=true. Compose app в логах: `redis connected`, `aggregator: started, interval=6h, stacks=[golang]`. Полный `go test ./...` зелёный.
 **Коммиты:** «feat: фоновый воркер парсинга по расписанию с Redis-локом (TASK-012)».
 **Что осталось / блокеры:** hh.ru требует поисковый запрос — воркер парсит по PARSE_STACKS (не «все вакансии»); расширение списка стеков/источников — конфиг/TASK-049.
+
+### 2026-06-13 — TASK-018: Загрузка и парсинг резюме (PDF/DOCX)
+**Статус:** done
+**Что сделано:**
+- `POST /api/resume/upload` (multipart, RequireAuth): `ExtractResumeText` — PDF через ledongthuc/pdf, DOCX через stdlib (zip + извлечение текста из word/document.xml), TXT; неподдерживаемый формат → 422.
+- `ExtractSkills`: словарь техскиллов с boundary-aware regex (go не ловится внутри mongodb/algorithm) и нормализацией синонимов (go→golang, postgres→postgresql, k8s→kubernetes, nodejs→node.js).
+- Файл сохраняется по имени sha256(содержимое)+ext в `RESUME_STORAGE_PATH` (default ./storage/resumes); создаётся ResumeRecord с parsed_skills, последнее загруженное — primary (Create сбрасывает прежнее в транзакции). Ответ 201 {resume_id, parsed_skills}.
+
+**Тесты:** unit — извлечение из DOCX и PDF (минимальный валидный PDF строится прямо в тесте с корректным xref), ≥3 навыка из обоих форматов, отказ PNG (ErrUnsupportedResume), отсутствие false-positive. Live (локальный бинарь + compose-postgres): DOCX → 201 (5 навыков), PDF → 201 (4 навыка), PNG → 422; parsed_skills сохранены в БД.
+**Коммиты:** «feat: загрузка и парсинг резюме (PDF/DOCX) с извлечением навыков (TASK-018)».
+**Что осталось / блокеры:** parsed_experience/parsed_education пока не извлекаются (только навыки) — структурный разбор опыта/образования можно добавить позже (AI-парсинг резюме — TASK-025). Хранилище локальное; S3-совместимое — опционально.
