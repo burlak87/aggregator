@@ -27,6 +27,7 @@ func (h *AuthHandler) RegisterRoutes(r gin.IRouter) {
 	g.POST("/register", h.register)
 	g.POST("/login", RateLimitPerIP(5, time.Minute), h.login)
 	g.POST("/refresh", h.refresh)
+	g.POST("/telegram", h.telegram)
 }
 
 type registerRequest struct {
@@ -82,6 +83,29 @@ func (h *AuthHandler) login(c *gin.Context) {
 
 type refreshRequest struct {
 	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+func (h *AuthHandler) telegram(c *gin.Context) {
+	var data service.TelegramAuthData
+	if err := c.ShouldBindJSON(&data); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+		return
+	}
+
+	tokens, err := h.auth.LoginTelegram(c.Request.Context(), data)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidTelegram):
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid telegram auth data"})
+		case errors.Is(err, service.ErrTelegramNotEnabled):
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "telegram login not configured"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "telegram login failed"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, tokens)
 }
 
 func (h *AuthHandler) refresh(c *gin.Context) {

@@ -17,7 +17,7 @@ import (
 // RunServer поднимает HTTP-сервер на cfg.HTTPPort и корректно останавливает
 // его при отмене контекста.
 func RunServer(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool) error {
-	engine := router.New(router.Deps{Pool: pool, JWTSecret: jwtSecret()})
+	engine := router.New(router.Deps{Pool: pool, JWTSecret: jwtSecret(), BotToken: cfg.TelegramBotToken})
 
 	srv := &http.Server{Addr: cfg.HTTPPort, Handler: engine}
 

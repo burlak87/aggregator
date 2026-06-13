@@ -8,7 +8,7 @@ import (
 // newTokenOnlyAuth создаёт AuthService без репозитория — для тестов логики токенов,
 // которые не обращаются к БД (signToken / parseToken / VerifyAccess).
 func newTokenOnlyAuth(secret string) *AuthService {
-	return NewAuthService(nil, secret)
+	return NewAuthService(nil, secret, "")
 }
 
 func TestAccessTokenRoundTrip(t *testing.T) {

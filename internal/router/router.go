@@ -18,6 +18,7 @@ import (
 type Deps struct {
 	Pool      *pgxpool.Pool
 	JWTSecret string
+	BotToken  string
 }
 
 // New собирает gin-движок: middleware (Logger, Recovery, CORS), health-check
@@ -30,7 +31,7 @@ func New(d Deps) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
-	authService := service.NewAuthService(repository.NewUserRepo(d.Pool), d.JWTSecret)
+	authService := service.NewAuthService(repository.NewUserRepo(d.Pool), d.JWTSecret, d.BotToken)
 	handler.NewAuthHandler(authService).RegisterRoutes(engine)
 
 	jobRepo := repository.NewJobRepo(d.Pool)
