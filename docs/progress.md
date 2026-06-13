@@ -365,3 +365,14 @@
 **Тесты:** unit — пример из задачи (резюме [golang,postgresql,docker] vs [golang,redis,kafka] → score 33.3, matched=[golang], missing=[kafka,redis]); синонимы → 100%; пустая вакансия → 0. Live: без резюме → 422; после загрузки DOCX-резюме [golang,postgresql,docker] и матча с вакансией [golang,redis,kafka] → score 33.3, matched=[golang], missing=[kafka,redis].
 **Коммиты:** «feat: матчинг навыков резюме и вакансии (TASK-019)».
 **Что осталось / блокеры:** богатый AI-матчер (must/nice-have, опыт) уже есть в provider.Matcher для AI-флоу (TASK-024+); здесь намеренно простой детерминированный матчинг по skills[].
+
+### 2026-06-13 — TASK-032: Frontend — детальная страница вакансии
+**Статус:** done
+**Что сделано:**
+- `VacancyDetailView.vue`: полные данные из GET /api/vacancies/:id (title, company, location, зарплата, описание, требования, skills-чипы, источник, дата); кнопка «Открыть оригинал» (target=_blank на vacancy.url); кнопка «Добавить в трекер» (для авторизованных).
+- Блок матчинга навыков (score%, «есть»/«не хватает») — подгружается при наличии токена; 422 → подсказка загрузить резюме.
+- `stores/auth.ts`: токен в localStorage (isAuthenticated, setTokens, logout) — заготовка под TASK-033. Axios-интерсептор подставляет Bearer; api-методы `fetchMatch`, `addToTracker`.
+
+**Тесты:** `npm run build` (vue-tsc) — без ошибок типов; dev-сервер: SPA-маршрут `/vacancies/:id` → 200, API через прокси отдаёт все требуемые поля, модуль трансформируется без ошибок. Auth-gated части (матчинг/трекер) написаны под проверенные ранее контракты API (TASK-017/019).
+**Коммиты:** «feat: детальная страница вакансии с матчингом и трекером (TASK-032)».
+**Что осталось / блокеры:** полноценная E2E-проверка кнопок в браузере требует UI входа (TASK-033, зависит от OAuth TASK-014) — токен сейчас попадает в localStorage только программно.
