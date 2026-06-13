@@ -51,6 +51,9 @@ func main() {
 	authService := service.NewAuthService(repository.NewUserRepo(pool), jwtSecret())
 	handler.NewAuthHandler(authService).RegisterRoutes(router)
 
+	jobRepo := repository.NewJobRepo(pool)
+	handler.NewVacancyHandler(jobRepo).RegisterRoutes(router)
+
 	srv := &http.Server{Addr: cfg.HTTPPort, Handler: router}
 	go func() {
 		log.Printf("listening on %s", cfg.HTTPPort)

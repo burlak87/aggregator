@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"aggregator/pkg/db"
@@ -21,9 +23,14 @@ type Job struct {
 	Location     string            `json:"location"`
 	URL          string            `json:"url"`
 	Description  string            `json:"description"`
+	Requirements string            `json:"requirements"`
+	Skills       []string          `json:"skills"`
 	Salary       int               `json:"salary"` // salary_min
 	SalaryMax    int               `json:"salary_max"`
 	Currency     string            `json:"currency"`
+	Market       string            `json:"market"`
+	WorkFormat   string            `json:"work_format"`
+	Level        string            `json:"level"`
 	Published    time.Time         `json:"published"`
 	Metadata     map[string]string `json:"metadata"`
 	MatchScore   int               `json:"match_score"`
@@ -41,7 +48,9 @@ func NewJobRepo(client db.ClientPostgres) *JobRepo {
 }
 
 const jobColumns = `v.id, s.name, v.title, v.company, v.location, v.url, v.description,
+	v.requirements, v.skills,
 	COALESCE(v.salary_min, 0), COALESCE(v.salary_max, 0), v.currency,
+	v.market, COALESCE(v.work_format, ''), COALESCE(v.level, ''),
 	COALESCE(v.published_at, v.created_at), v.metadata,
 	v.match_score, v.rank, v.is_shadow, v.shadow_reason`
 
@@ -64,24 +73,27 @@ func (r *JobRepo) ensureSource(ctx context.Context, name string) (string, error)
 }
 
 const insertJobSQL = `
-	INSERT INTO vacancies (id, source_id, title, company, location, url, description,
+	INSERT INTO vacancies (id, source_id, title, company, location, url, description, requirements, skills,
 	                       salary_min, salary_max, currency,
 	                       published_at, metadata, match_score, rank, is_shadow, shadow_reason)
 	VALUES (COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2, $3, $4, $5,
 	        COALESCE(NULLIF($6, ''), 'urn:aggregator:' || gen_random_uuid()::text),
-	        $7, NULLIF($8, 0), NULLIF($9, 0), $10, $11, $12, $13, $14, $15, $16)
+	        $7, $8, $9, NULLIF($10, 0), NULLIF($11, 0), $12, $13, $14, $15, $16, $17, $18)
 	ON CONFLICT (url) DO NOTHING`
 
 func (r *JobRepo) insertArgs(j Job, sourceID string) []any {
 	if j.Metadata == nil {
 		j.Metadata = map[string]string{}
 	}
+	if j.Skills == nil {
+		j.Skills = []string{}
+	}
 	var published *time.Time
 	if !j.Published.IsZero() {
 		published = &j.Published
 	}
 	return []any{
-		j.ID, sourceID, j.Title, j.Company, j.Location, j.URL, j.Description,
+		j.ID, sourceID, j.Title, j.Company, j.Location, j.URL, j.Description, j.Requirements, j.Skills,
 		j.Salary, j.SalaryMax, j.Currency,
 		published, j.Metadata, j.MatchScore, j.Rank, j.IsShadow, j.ShadowReason,
 	}
@@ -206,6 +218,127 @@ func (r *JobRepo) UpdateDetails(ctx context.Context, url, description, requireme
 	return err
 }
 
+// ListParams — параметры выборки вакансий для API.
+type ListParams struct {
+	Stacks     []string // совпадение по skills[] или вхождение в title
+	Market     string
+	WorkFormat string
+	Level      string
+	SalaryMin  int
+	SalaryMax  int
+	SortBy     string // published_at | salary | rank
+	Page       int
+	PerPage    int
+}
+
+var sortColumns = map[string]string{
+	"published_at": "COALESCE(v.published_at, v.created_at) DESC",
+	"salary":       "COALESCE(v.salary_min, v.salary_max, 0) DESC",
+	"rank":         "v.rank DESC",
+}
+
+// List возвращает не-теневые вакансии по фильтрам с пагинацией и общее число совпадений.
+func (r *JobRepo) List(ctx context.Context, p ListParams) ([]Job, int, error) {
+	where := []string{"v.is_shadow = false"}
+	args := []any{}
+
+	add := func(cond string, val any) {
+		args = append(args, val)
+		where = append(where, fmt.Sprintf(cond, len(args)))
+	}
+
+	if p.Market != "" {
+		add("v.market = $%d", p.Market)
+	}
+	if p.WorkFormat != "" {
+		add("v.work_format = $%d", p.WorkFormat)
+	}
+	if p.Level != "" {
+		add("v.level = $%d", p.Level)
+	}
+	if p.SalaryMin > 0 {
+		add("v.salary_min >= $%d", p.SalaryMin)
+	}
+	if p.SalaryMax > 0 {
+		add("v.salary_min <= $%d", p.SalaryMax)
+	}
+	if len(p.Stacks) > 0 {
+		// каждый стек: есть в skills[] (без учёта регистра) либо встречается в заголовке
+		args = append(args, p.Stacks)
+		where = append(where, fmt.Sprintf(
+			`(EXISTS (SELECT 1 FROM unnest(v.skills) sk JOIN unnest($%d::text[]) q ON lower(sk) = lower(q))
+			  OR EXISTS (SELECT 1 FROM unnest($%d::text[]) q WHERE v.title ILIKE '%%' || q || '%%'))`,
+			len(args), len(args)))
+	}
+
+	whereSQL := strings.Join(where, " AND ")
+
+	var total int
+	countSQL := `SELECT COUNT(*) FROM vacancies v JOIN sources s ON s.id = v.source_id WHERE ` + whereSQL
+	if err := r.client.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	order := sortColumns[p.SortBy]
+	if order == "" {
+		order = sortColumns["published_at"]
+	}
+
+	perPage := p.PerPage
+	if perPage <= 0 {
+		perPage = 20
+	}
+	page := p.Page
+	if page <= 0 {
+		page = 1
+	}
+	offset := (page - 1) * perPage
+
+	args = append(args, perPage, offset)
+	listSQL := `SELECT ` + jobColumns + `
+		FROM vacancies v JOIN sources s ON s.id = v.source_id
+		WHERE ` + whereSQL + `
+		ORDER BY ` + order + `
+		LIMIT $` + strconv.Itoa(len(args)-1) + ` OFFSET $` + strconv.Itoa(len(args))
+
+	rows, err := r.client.Query(ctx, listSQL, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	jobs, err := scanJobs(rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	return jobs, total, nil
+}
+
+// GetByVacancyID возвращает не-теневую вакансию по её uuid (для детального API).
+func (r *JobRepo) GetByVacancyID(ctx context.Context, id string, includeShadow bool) (*Job, error) {
+	cond := "v.id = $1::uuid"
+	if !includeShadow {
+		cond += " AND v.is_shadow = false"
+	}
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v JOIN sources s ON s.id = v.source_id
+		WHERE `+cond, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	jobs, err := scanJobs(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(jobs) == 0 {
+		return nil, nil
+	}
+	return &jobs[0], nil
+}
+
 // MarkShadow проставляет признак теневой вакансии и причину по id.
 func (r *JobRepo) MarkShadow(ctx context.Context, id string, isShadow bool, reason string) error {
 	_, err := r.client.Exec(ctx, `
@@ -266,7 +399,9 @@ func scanJobs(rows pgx.Rows) ([]Job, error) {
 	for rows.Next() {
 		var j Job
 		err := rows.Scan(&j.ID, &j.Source, &j.Title, &j.Company, &j.Location, &j.URL, &j.Description,
-			&j.Salary, &j.SalaryMax, &j.Currency, &j.Published, &j.Metadata,
+			&j.Requirements, &j.Skills,
+			&j.Salary, &j.SalaryMax, &j.Currency, &j.Market, &j.WorkFormat, &j.Level,
+			&j.Published, &j.Metadata,
 			&j.MatchScore, &j.Rank, &j.IsShadow, &j.ShadowReason)
 		if err != nil {
 			return nil, fmt.Errorf("scan vacancy: %w", err)
