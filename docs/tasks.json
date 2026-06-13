@@ -185,7 +185,7 @@
         "Ожидаемый результат: вакансии из TG-каналов сохраняются в БД"
       ],
       "dependencies": ["TASK-005"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-009",

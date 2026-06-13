@@ -322,3 +322,14 @@
 **Тесты:** unit — валидная подпись принимается, подделка поля/неверный/пустой hash/другой токен отклоняются; интеграция — первый вход создаёт пользователя, повтор привязывает без дубля, подделка → ошибка. Live (compose, BOT_TOKEN задан): валидная подпись → 200 + access/refresh; подделанный hash → 401; telegram_id=555001 / auth_provider=telegram сохранён; повтор → 1 пользователь. Полный `go test ./...` зелёный.
 **Коммиты:** «feat: OAuth через Telegram Login Widget (HMAC-SHA256, JWT) (TASK-015)».
 **Что осталось / блокеры:** объединение аккаунтов по email (если Telegram-профиль совпадает с существующим email-аккаунтом) — Telegram Login Widget не отдаёт email, поэтому слияние не применимо; общий механизм связывания OAuth-аккаунтов появится с Google/GitHub (TASK-014).
+
+### 2026-06-13 — TASK-008: Парсер Telegram-каналов
+**Статус:** done
+**Что сделано:**
+- `parser.TelegramChannelParser`: разбор публичного веб-превью `t.me/s/<channel>` (без токена). Из каждого `.tgme_widget_message`: title = первая непустая строка текста, url = permalink из `data-post` (`https://t.me/<channel>/<N>`), published_at из `time[datetime]` (RFC3339), первая внешняя ссылка (не t.me) → metadata.link. Сервисные сообщения без текста пропускаются.
+- Источники type=telegram: `SourceRepo.Ensure` (upsert с типом/рынком) и `GetActiveByType`. Вакансии сохраняются с источником type=telegram (ensureSource не перетирает тип благодаря предварительному Ensure).
+- `cmd/parser --source=telegram [--channel=<name>]`: один канал или все активные telegram-источники из БД; обновляет last_parsed_at.
+
+**Тесты:** unit на фикстуре — 2 вакансии (3-я без текста пропущена), корректные title/permalink/date/metadata.link. Live: `--channel=durov` → 18 сообщений сохранены с датами и permalink-URL; источник создан как type=telegram, is_active=true (тестовые данные затем удалены каскадом).
+**Коммиты:** «feat: парсер публичных Telegram-каналов через t.me/s/ (TASK-008)».
+**Что осталось / блокеры:** многие job-каналы отключают публичное превью (t.me/s/ отдаёт 0 сообщений) — для них нужен Bot API (TASK-048). Реальные telegram-источники в seed не добавлял (зависят от внешних каналов); поток GetActiveByType готов и сработает при добавлении активных telegram-источников.
