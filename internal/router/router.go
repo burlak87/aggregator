@@ -1,1 +1,56 @@
 package router
+
+import (
+	"net/http"
+	"os"
+	"strings"
+
+	"aggregator/internal/handler"
+	"aggregator/internal/repository"
+	"aggregator/internal/service"
+
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Deps — зависимости, нужные для сборки роутера.
+type Deps struct {
+	Pool      *pgxpool.Pool
+	JWTSecret string
+}
+
+// New собирает gin-движок: middleware (Logger, Recovery, CORS), health-check
+// и все HTTP-маршруты (auth, vacancies, applications).
+func New(d Deps) *gin.Engine {
+	engine := gin.New()
+	engine.Use(gin.Logger(), gin.Recovery(), cors.New(corsConfig()))
+
+	engine.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+
+	authService := service.NewAuthService(repository.NewUserRepo(d.Pool), d.JWTSecret)
+	handler.NewAuthHandler(authService).RegisterRoutes(engine)
+
+	jobRepo := repository.NewJobRepo(d.Pool)
+	handler.NewVacancyHandler(service.NewRestService(jobRepo)).RegisterRoutes(engine)
+
+	handler.NewApplicationHandler(repository.NewApplicationRepo(d.Pool), authService).RegisterRoutes(engine)
+
+	return engine
+}
+
+// corsConfig разрешает запросы с frontend origin (CORS_ORIGINS, через запятую).
+func corsConfig() cors.Config {
+	origins := os.Getenv("CORS_ORIGINS")
+	if origins == "" {
+		origins = "http://localhost:5173"
+	}
+
+	c := cors.DefaultConfig()
+	c.AllowOrigins = strings.Split(origins, ",")
+	c.AllowHeaders = append(c.AllowHeaders, "Authorization")
+	c.AllowCredentials = true
+	return c
+}

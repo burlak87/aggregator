@@ -7,18 +7,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
-	"aggregator/internal/handler"
-	"aggregator/internal/repository"
-	"aggregator/internal/service"
+	"aggregator/internal/router"
 	"aggregator/pkg/config"
 	"aggregator/pkg/db"
 
-	"github.com/gin-contrib/cors"
-	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
 
@@ -41,22 +36,9 @@ func main() {
 	}
 	defer pool.Close()
 
-	router := gin.New()
-	router.Use(gin.Logger(), gin.Recovery(), cors.New(corsConfig()))
+	engine := router.New(router.Deps{Pool: pool, JWTSecret: jwtSecret()})
 
-	router.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
-	})
-
-	authService := service.NewAuthService(repository.NewUserRepo(pool), jwtSecret())
-	handler.NewAuthHandler(authService).RegisterRoutes(router)
-
-	jobRepo := repository.NewJobRepo(pool)
-	handler.NewVacancyHandler(jobRepo).RegisterRoutes(router)
-
-	handler.NewApplicationHandler(repository.NewApplicationRepo(pool), authService).RegisterRoutes(router)
-
-	srv := &http.Server{Addr: cfg.HTTPPort, Handler: router}
+	srv := &http.Server{Addr: cfg.HTTPPort, Handler: engine}
 	go func() {
 		log.Printf("listening on %s", cfg.HTTPPort)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -80,18 +62,4 @@ func jwtSecret() string {
 	}
 	log.Println("WARNING: JWT_SECRET is not set, using insecure development secret")
 	return "dev-insecure-secret-change-me"
-}
-
-// corsConfig разрешает запросы с frontend origin (CORS_ORIGINS, через запятую).
-func corsConfig() cors.Config {
-	origins := os.Getenv("CORS_ORIGINS")
-	if origins == "" {
-		origins = "http://localhost:5173"
-	}
-
-	c := cors.DefaultConfig()
-	c.AllowOrigins = strings.Split(origins, ",")
-	c.AllowHeaders = append(c.AllowHeaders, "Authorization")
-	c.AllowCredentials = true
-	return c
 }

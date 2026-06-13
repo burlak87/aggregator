@@ -6,16 +6,17 @@ import (
 	"strconv"
 
 	"aggregator/internal/repository"
+	"aggregator/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
 
 type VacancyHandler struct {
-	repo *repository.JobRepo
+	rest *service.RestService
 }
 
-func NewVacancyHandler(repo *repository.JobRepo) *VacancyHandler {
-	return &VacancyHandler{repo: repo}
+func NewVacancyHandler(rest *service.RestService) *VacancyHandler {
+	return &VacancyHandler{rest: rest}
 }
 
 func (h *VacancyHandler) RegisterRoutes(r gin.IRouter) {
@@ -55,7 +56,7 @@ func (h *VacancyHandler) list(c *gin.Context) {
 		params.Stacks = c.QueryArray("stack")
 	}
 
-	jobs, total, err := h.repo.List(c.Request.Context(), params)
+	jobs, total, err := h.rest.ListVacancies(c.Request.Context(), params)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list vacancies"})
 		return
@@ -81,7 +82,7 @@ func (h *VacancyHandler) getByID(c *gin.Context) {
 		return
 	}
 
-	job, err := h.repo.GetByVacancyID(c.Request.Context(), id, false)
+	job, err := h.rest.GetVacancy(c.Request.Context(), id)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get vacancy"})
 		return
