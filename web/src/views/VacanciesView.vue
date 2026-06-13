@@ -1,53 +1,185 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
-import { fetchVacancies, type Vacancy } from '@/api/client'
+import { onMounted, reactive, ref, watch } from 'vue'
+import { fetchVacancies, type Vacancy, type VacancyQuery } from '@/api/client'
+import VacancyCard from '@/components/VacancyCard.vue'
+
+const PER_PAGE = 12
+const POPULAR_STACKS = ['golang', 'python', 'java', 'javascript', 'typescript', 'go', 'rust', 'php']
 
 const vacancies = ref<Vacancy[]>([])
+const total = ref(0)
 const loading = ref(false)
 const error = ref('')
 
+const filters = reactive({
+  stacks: [] as string[],
+  market: 'cis',
+  work_format: '',
+  level: '',
+  sort_by: 'published_at',
+  page: 1,
+})
+
 onMounted(load)
+
+// при изменении любого фильтра (кроме страницы) сбрасываем на первую страницу
+watch(
+  () => [filters.stacks.length, filters.market, filters.work_format, filters.level, filters.sort_by],
+  () => {
+    filters.page = 1
+    load()
+  },
+)
+
+watch(() => filters.page, load)
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const res = await fetchVacancies({ market: 'cis', per_page: 20 })
+    const q: VacancyQuery = {
+      stack: filters.stacks,
+      market: filters.market,
+      work_format: filters.work_format || undefined,
+      level: filters.level || undefined,
+      sort_by: filters.sort_by,
+      page: filters.page,
+      per_page: PER_PAGE,
+    }
+    const res = await fetchVacancies(q)
     vacancies.value = res.data
-  } catch (e) {
+    total.value = res.total
+  } catch {
     error.value = 'Не удалось загрузить вакансии (бэкенд недоступен?)'
+    vacancies.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }
 }
+
+function toggleStack(s: string) {
+  const i = filters.stacks.indexOf(s)
+  if (i === -1) filters.stacks.push(s)
+  else filters.stacks.splice(i, 1)
+}
+
+function totalPages() {
+  return Math.max(1, Math.ceil(total.value / PER_PAGE))
+}
 </script>
 
 <template>
-  <section>
-    <h1 class="text-2xl font-bold mb-4">Вакансии</h1>
-
-    <p v-if="loading" class="text-gray-500">Загрузка…</p>
-    <p v-else-if="error" class="text-amber-600 dark:text-amber-400">{{ error }}</p>
-    <p v-else-if="vacancies.length === 0" class="text-gray-500">Вакансий пока нет.</p>
-
-    <ul v-else class="grid gap-3">
-      <li
-        v-for="v in vacancies"
-        :key="v.id"
-        class="rounded-lg border border-gray-200 dark:border-gray-800 p-4 hover:shadow-sm"
-      >
-        <RouterLink :to="`/vacancies/${v.id}`" class="font-semibold hover:underline">
-          {{ v.title }}
-        </RouterLink>
-        <div class="text-sm text-gray-600 dark:text-gray-400">
-          {{ v.company || 'Без компании' }} · {{ v.location || '—' }}
+  <div class="grid gap-6 md:grid-cols-[220px_1fr]">
+    <!-- Панель фильтров -->
+    <aside class="space-y-5">
+      <div>
+        <div class="text-xs font-semibold uppercase text-gray-500 mb-2">Рынок</div>
+        <div class="inline-flex rounded-md border border-gray-300 dark:border-gray-700 overflow-hidden">
+          <button
+            class="px-3 py-1 text-sm"
+            :class="filters.market === 'cis' ? 'bg-blue-600 text-white' : ''"
+            @click="filters.market = 'cis'"
+          >
+            СНГ
+          </button>
+          <button
+            class="px-3 py-1 text-sm"
+            :class="filters.market === 'global' ? 'bg-blue-600 text-white' : ''"
+            @click="filters.market = 'global'"
+          >
+            Глобальный
+          </button>
         </div>
-        <div v-if="v.salary || v.salary_max" class="text-sm mt-1">
-          {{ v.salary || '' }}<span v-if="v.salary && v.salary_max"> – </span>{{ v.salary_max || '' }}
-          {{ v.currency }}
+      </div>
+
+      <div>
+        <div class="text-xs font-semibold uppercase text-gray-500 mb-2">Стек</div>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="s in POPULAR_STACKS"
+            :key="s"
+            class="rounded-full px-2.5 py-1 text-xs border"
+            :class="
+              filters.stacks.includes(s)
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'border-gray-300 dark:border-gray-700'
+            "
+            @click="toggleStack(s)"
+          >
+            {{ s }}
+          </button>
         </div>
-      </li>
-    </ul>
-  </section>
+      </div>
+
+      <div>
+        <label class="text-xs font-semibold uppercase text-gray-500 mb-2 block">Формат</label>
+        <select
+          v-model="filters.work_format"
+          class="w-full rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"
+        >
+          <option value="">Любой</option>
+          <option value="remote">Удалённо</option>
+          <option value="office">Офис</option>
+          <option value="hybrid">Гибрид</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="text-xs font-semibold uppercase text-gray-500 mb-2 block">Уровень</label>
+        <select
+          v-model="filters.level"
+          class="w-full rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"
+        >
+          <option value="">Любой</option>
+          <option value="junior">Junior</option>
+          <option value="middle">Middle</option>
+          <option value="senior">Senior</option>
+          <option value="lead">Lead</option>
+        </select>
+      </div>
+    </aside>
+
+    <!-- Список -->
+    <section>
+      <div class="flex items-center justify-between mb-4 gap-3">
+        <h1 class="text-2xl font-bold">Вакансии</h1>
+        <select
+          v-model="filters.sort_by"
+          class="rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"
+        >
+          <option value="published_at">По дате</option>
+          <option value="salary">По зарплате</option>
+          <option value="rank">По рангу</option>
+        </select>
+      </div>
+
+      <p v-if="loading" class="text-gray-500">Загрузка…</p>
+      <p v-else-if="error" class="text-amber-600 dark:text-amber-400">{{ error }}</p>
+      <p v-else-if="vacancies.length === 0" class="text-gray-500">Ничего не найдено.</p>
+
+      <div v-else class="grid gap-3 sm:grid-cols-2">
+        <VacancyCard v-for="v in vacancies" :key="v.id" :vacancy="v" />
+      </div>
+
+      <!-- Пагинация -->
+      <div v-if="!loading && total > 0" class="flex items-center justify-center gap-4 mt-6">
+        <button
+          class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm disabled:opacity-40"
+          :disabled="filters.page <= 1"
+          @click="filters.page--"
+        >
+          ← Назад
+        </button>
+        <span class="text-sm text-gray-500">{{ filters.page }} / {{ totalPages() }}</span>
+        <button
+          class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm disabled:opacity-40"
+          :disabled="filters.page >= totalPages()"
+          @click="filters.page++"
+        >
+          Вперёд →
+        </button>
+      </div>
+    </section>
+  </div>
 </template>
