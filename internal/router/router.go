@@ -39,6 +39,8 @@ func New(d Deps) *gin.Engine {
 
 	handler.NewApplicationHandler(repository.NewApplicationRepo(d.Pool), authService).RegisterRoutes(engine)
 
+	handler.NewResumeHandler(repository.NewResumeRepo(d.Pool), authService, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
+
 	return engine
 }
 
