@@ -289,3 +289,14 @@
 **Тесты:** локальный запуск бинаря — логи `redis connected`, `aggregator: started, interval=6h`, `listening on :18099`; `curl /health` → 200; SIGINT → `aggregator stopped` / `server stopped` / `all components stopped`, паник нет (grep panic = 0). Compose app пересобран, в логах все три компонента стартуют. `go build`/`go vet` чисто.
 **Коммиты:** «feat: точка входа с горутинами server/aggregator/bot + graceful shutdown (TASK-045)».
 **Что осталось / блокеры:** сигнатуры Run* принимают pool дополнительно к (ctx, cfg) — пул создаётся один раз в main (вместо дублирования соединения в каждом компоненте). Redis-клиент создаётся, но пока используется только для PING — лок парсинга/лимиты на Redis придут в TASK-012/020.
+
+### 2026-06-13 — TASK-047: Дедупликация вакансий по fingerprint
+**Статус:** done
+**Что сделано:**
+- Миграция 000006: колонка `fingerprint`, `BEFORE INSERT` триггер `set_vacancy_fingerprint` (вычисляет SHA256(lower(url+title+company)) при NULL — гарантирует инвариант для любого пути вставки, включая сырой SQL в тестах/сидах), бэкфилл существующих строк, `SET NOT NULL`, UNIQUE-индекс.
+- `repository.Fingerprint(url,title,company)` — Go-формула идентична SQL-триггеру (проверено: хэш совпал с бэкфиллом БД до символа). `insertJobSQL` пишет fingerprint.
+- `ON CONFLICT DO NOTHING` без указания таргета — пропуск при конфликте по url ИЛИ fingerprint; BatchInsert не плодит дубли.
+
+**Тесты:** unit — детерминизм и регистронезависимость Fingerprint, длина 64 hex; интеграционный — повторный Create/BatchInsert одной вакансии даёт 1 запись, разные url → разные записи; live — повторный `cmd/parser --source=hh` (19 спарсено) не добавил дублей уже виденных. Полный `go test ./...` зелёный; migrate up/down чисто.
+**Коммиты:** «feat: дедупликация вакансий по fingerprint SHA256(url+title+company) (TASK-047)».
+**Что осталось / блокеры:** нет. (fingerprint включает url, поэтому одна вакансия с разными tracking-URL даст разные записи — нормализация url уже делается в hh-парсере; для других источников нормализацию можно усилить в TASK-049.)
