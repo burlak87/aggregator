@@ -39,7 +39,10 @@ func New(d Deps) *gin.Engine {
 
 	handler.NewApplicationHandler(repository.NewApplicationRepo(d.Pool), authService).RegisterRoutes(engine)
 
-	handler.NewResumeHandler(repository.NewResumeRepo(d.Pool), authService, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
+	resumeRepo := repository.NewResumeRepo(d.Pool)
+	handler.NewResumeHandler(resumeRepo, authService, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
+
+	handler.NewMatchHandler(jobRepo, resumeRepo, authService).RegisterRoutes(engine)
 
 	return engine
 }
