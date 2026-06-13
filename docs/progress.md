@@ -310,3 +310,15 @@
 **Тесты:** unit (httptest) — после 503 происходит ретрай и возвращается 200, User-Agent выставлен в запросах; DefaultFetchOptions ≥10 UA и MinDelay≥1с; RandomDelay в диапазоне. Live: `cmd/parser --source=hh` — UA меняется (пул), между страницами задержка ~5с (≥1с), дубли отсекаются. build/vet/полный набор — чисто.
 **Коммиты:** «feat: ротация User-Agent, задержки, ретраи и прокси в FetchWithColly (TASK-046)».
 **Что осталось / блокеры:** прокси протестирован по коду (SetProxy из PROXY_URL); реальный прокси на этой машине не настроен — проверка шага 2 ограничена логикой/конфигом.
+
+### 2026-06-13 — TASK-015: OAuth через Telegram (Login Widget)
+**Статус:** done
+**Что сделано:**
+- `POST /api/auth/telegram`: `VerifyTelegramAuth` проверяет HMAC-SHA256 (secret = SHA256(bot_token), data_check_string из отсортированных непустых полей кроме hash); при успехе создаёт/привязывает аккаунт по telegram_id и выдаёт пару JWT.
+- Миграция 000007: `users.email` → nullable (Telegram/OAuth-аккаунты без email; UNIQUE допускает несколько NULL). Откат проставляет плейсхолдер и возвращает NOT NULL.
+- `UserRepo.GetByTelegramID` / `CreateTelegramUser`; `models.User` +Avatar +TelegramID; COALESCE(email,'') в выборках (общий scanUser/userColumns).
+- `AuthService` принимает botToken; проброшен `router.Deps.BotToken` ← `RunServer(cfg.TelegramBotToken)`. compose `app` прокидывает TELEGRAM_BOT_TOKEN/JWT_SECRET/AI-ключи/CORS.
+
+**Тесты:** unit — валидная подпись принимается, подделка поля/неверный/пустой hash/другой токен отклоняются; интеграция — первый вход создаёт пользователя, повтор привязывает без дубля, подделка → ошибка. Live (compose, BOT_TOKEN задан): валидная подпись → 200 + access/refresh; подделанный hash → 401; telegram_id=555001 / auth_provider=telegram сохранён; повтор → 1 пользователь. Полный `go test ./...` зелёный.
+**Коммиты:** «feat: OAuth через Telegram Login Widget (HMAC-SHA256, JWT) (TASK-015)».
+**Что осталось / блокеры:** объединение аккаунтов по email (если Telegram-профиль совпадает с существующим email-аккаунтом) — Telegram Login Widget не отдаёт email, поэтому слияние не применимо; общий механизм связывания OAuth-аккаунтов появится с Google/GitHub (TASK-014).
