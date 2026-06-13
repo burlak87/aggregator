@@ -11,6 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"aggregator/internal/handler"
+	"aggregator/internal/repository"
+	"aggregator/internal/service"
 	"aggregator/pkg/config"
 	"aggregator/pkg/db"
 
@@ -45,6 +48,9 @@ func main() {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
+	authService := service.NewAuthService(repository.NewUserRepo(pool), jwtSecret())
+	handler.NewAuthHandler(authService).RegisterRoutes(router)
+
 	srv := &http.Server{Addr: cfg.HTTPPort, Handler: router}
 	go func() {
 		log.Printf("listening on %s", cfg.HTTPPort)
@@ -61,6 +67,14 @@ func main() {
 		log.Printf("shutdown: %v", err)
 	}
 	log.Println("server stopped")
+}
+
+func jwtSecret() string {
+	if s := os.Getenv("JWT_SECRET"); s != "" {
+		return s
+	}
+	log.Println("WARNING: JWT_SECRET is not set, using insecure development secret")
+	return "dev-insecure-secret-change-me"
 }
 
 // corsConfig разрешает запросы с frontend origin (CORS_ORIGINS, через запятую).
