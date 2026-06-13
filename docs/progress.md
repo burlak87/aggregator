@@ -398,4 +398,15 @@
 
 **Тесты:** интеграционный CheckPremium — новый пользователь free → 403, после SetPlan premium → 200, истёкший premium → снова 403 (авто-free через триггер подтверждён). Live (DAILY_VIEW_LIMIT=3): план нового пользователя = free; 3 GET /api/vacancies с Free JWT → 200, 4-й → 429; анонимный запрос не лимитируется.
 **Коммиты:** «feat: подписки и middleware плана/дневного лимита (TASK-020)».
-**Что осталось / блокеры:** CheckPremium пока не навешан на реальные premium-эндпоинты (аналитика — TASK-028, AI — TASK-024+); middleware готов и протестирован, навешивается при появлении этих ручек. Лимит трекера Free (TASK-017) можно перевести на EffectivePlan, чтобы premium снимал лимит.
+**Что осталось / блокеры:** CheckPremium навешан на аналитику (TASK-028); AI-эндпоинты — TASK-024+. Лимит трекера Free (TASK-017) можно перевести на EffectivePlan, чтобы premium снимал лимит.
+
+### 2026-06-13 — TASK-028: Аналитика рынка труда (Premium)
+**Статус:** done
+**Что сделано:**
+- `AnalyticsRepo.Salaries(stack, market)` — avg/min/max/sample_count по не-теневым вакансиям с salary_min (фильтр по market и стеку: skills[] или title ILIKE). `Trends(days)` — топ-20 навыков за период (unnest skills) с направлением up/down/flat (сравнение свежей половины окна со старшей).
+- `GET /api/analytics/salaries` и `/api/analytics/trends?period=7d|30d|90d` под `RequireAuth + CheckPremium` (Free → 403).
+- Кэш в Redis на 24ч; заголовок `X-Cache: HIT|MISS`; при недоступном Redis работает без кэша.
+
+**Тесты:** live — Free JWT → 403; premium: salaries → {avg_salary, min_salary, max_salary, sample_count} (sample_count 11, avg 217455), повторный запрос → `X-Cache: HIT` (первый MISS); trends → 20 записей {skill, count, trend}.
+**Коммиты:** «feat: аналитика рынка труда — зарплаты и тренды (Premium, Redis-кэш) (TASK-028)».
+**Что осталось / блокеры:** навыки в БД не нормализованы при сохранении (hh-детали кладут «Golang» и «Go» раздельно), поэтому в трендах они идут отдельными строками — можно нормализовать на этапе сохранения (parser → normalizeSkill). Frontend-дашборд аналитики — TASK-036.
