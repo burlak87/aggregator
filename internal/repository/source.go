@@ -88,6 +88,39 @@ func (r *SourceRepo) Create(ctx context.Context, s models.Source) (string, error
 	return id, nil
 }
 
+// GetActiveByType возвращает активные источники заданного типа (website|telegram).
+func (r *SourceRepo) GetActiveByType(ctx context.Context, sourceType string) ([]models.Source, error) {
+	rows, err := r.client.Query(ctx, `
+		SELECT `+sourceColumns+` FROM sources
+		WHERE is_active = true AND type = $1 ORDER BY name`, sourceType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanSources(rows)
+}
+
+// Ensure создаёт источник или возвращает существующий по имени (с обновлением типа/рынка).
+func (r *SourceRepo) Ensure(ctx context.Context, name, url, sourceType, market string) (string, error) {
+	if sourceType == "" {
+		sourceType = "website"
+	}
+	if market == "" {
+		market = "cis"
+	}
+	var id string
+	err := r.client.QueryRow(ctx, `
+		INSERT INTO sources (name, url, type, market, is_active)
+		VALUES ($1, $2, $3, $4, true)
+		ON CONFLICT (name) DO UPDATE SET type = EXCLUDED.type, market = EXCLUDED.market
+		RETURNING id`, name, url, sourceType, market).Scan(&id)
+	if err != nil {
+		return "", fmt.Errorf("ensure source %q: %w", name, err)
+	}
+	return id, nil
+}
+
 func (r *SourceRepo) UpdateLastParsedAt(ctx context.Context, id string, parsedAt time.Time) error {
 	_, err := r.client.Exec(ctx, `
 		UPDATE sources SET last_parsed_at = $1 WHERE id = $2::uuid`, parsedAt, id)

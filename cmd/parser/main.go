@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"log"
+	"strings"
 	"time"
 
 	"aggregator/internal/parser"
@@ -15,11 +16,12 @@ import (
 )
 
 func main() {
-	source := flag.String("source", "hh", "источник парсинга (hh)")
+	source := flag.String("source", "hh", "источник парсинга (hh|telegram)")
 	stack := flag.String("stack", "golang", "поисковый запрос (стек)")
 	pages := flag.Int("pages", 0, "максимум страниц выдачи (0 — по умолчанию парсера)")
 	details := flag.Bool("details", false, "дозаполнить description/requirements/skills для вакансий без описания")
 	detailURL := flag.String("url", "", "обработать детальную страницу одной вакансии по URL")
+	channel := flag.String("channel", "", "Telegram-канал (для --source=telegram); если пусто — все активные telegram-источники")
 	flag.Parse()
 
 	if err := godotenv.Load(); err != nil {
@@ -57,8 +59,51 @@ func main() {
 	switch *source {
 	case "hh":
 		runHH(ctx, jobRepo, sourceRepo, *stack, *pages)
+	case "telegram":
+		runTelegram(ctx, jobRepo, sourceRepo, *channel)
 	default:
 		log.Fatalf("unknown source: %s", *source)
+	}
+}
+
+// runTelegram парсит публичные Telegram-каналы (один из --channel или все активные telegram-источники).
+func runTelegram(ctx context.Context, jobRepo *repository.JobRepo, sourceRepo *repository.SourceRepo, channel string) {
+	var channels []string
+	if channel != "" {
+		name := strings.TrimPrefix(strings.TrimSpace(channel), "@")
+		if _, err := sourceRepo.Ensure(ctx, name, "https://t.me/"+name, "telegram", "cis"); err != nil {
+			log.Fatalf("ensure telegram source: %v", err)
+		}
+		channels = []string{name}
+	} else {
+		sources, err := sourceRepo.GetActiveByType(ctx, "telegram")
+		if err != nil {
+			log.Fatalf("list telegram sources: %v", err)
+		}
+		for _, s := range sources {
+			channels = append(channels, s.Name)
+		}
+	}
+	if len(channels) == 0 {
+		log.Println("нет telegram-каналов для парсинга (укажите --channel или добавьте активные telegram-источники)")
+		return
+	}
+
+	p := parser.NewTelegramChannelParser()
+	for _, ch := range channels {
+		jobs, err := p.Parse(ch)
+		if err != nil {
+			log.Printf("telegram parse %s: %v", ch, err)
+			continue
+		}
+		if err := jobRepo.BatchInsert(ctx, jobs); err != nil {
+			log.Printf("save telegram vacancies %s: %v", ch, err)
+			continue
+		}
+		if src, err := sourceRepo.GetByName(ctx, ch); err == nil && src != nil {
+			_ = sourceRepo.UpdateLastParsedAt(ctx, src.ID, time.Now())
+		}
+		log.Printf("telegram %s: %d сообщений сохранено (дубли пропущены)", ch, len(jobs))
 	}
 }
 
