@@ -300,3 +300,13 @@
 **Тесты:** unit — детерминизм и регистронезависимость Fingerprint, длина 64 hex; интеграционный — повторный Create/BatchInsert одной вакансии даёт 1 запись, разные url → разные записи; live — повторный `cmd/parser --source=hh` (19 спарсено) не добавил дублей уже виденных. Полный `go test ./...` зелёный; migrate up/down чисто.
 **Коммиты:** «feat: дедупликация вакансий по fingerprint SHA256(url+title+company) (TASK-047)».
 **Что осталось / блокеры:** нет. (fingerprint включает url, поэтому одна вакансия с разными tracking-URL даст разные записи — нормализация url уже делается в hh-парсере; для других источников нормализацию можно усилить в TASK-049.)
+
+### 2026-06-13 — TASK-046: Ротация User-Agent и защита от блокировок
+**Статус:** done
+**Что сделано:**
+- `helpers.FetchWithColly` / `FetchWithCollyOpts(FetchOptions)`: пул из 12 реальных User-Agent (случайный на каждый запрос), `RespectRobotsTxt=false` (IgnoreRobotsTxt), MaxBodySize 10 MB, задержка 1–3 с между запросами к домену (colly LimitRule Delay+RandomDelay), ретрай при 429/503 (MaxRetries=2 + бэкофф), HTTP-прокси из `PROXY_URL` (опционально).
+- UA-пул и `RandomUserAgent`/`RandomDelay` централизованы в helpers; в parser оставлены тонкие обёртки (совместимость с hh_test/cmd). Удалён дублирующий `fetchWithRandomUA` из hh.go и detail.go — оба используют общий `helpers.FetchWithColly`.
+
+**Тесты:** unit (httptest) — после 503 происходит ретрай и возвращается 200, User-Agent выставлен в запросах; DefaultFetchOptions ≥10 UA и MinDelay≥1с; RandomDelay в диапазоне. Live: `cmd/parser --source=hh` — UA меняется (пул), между страницами задержка ~5с (≥1с), дубли отсекаются. build/vet/полный набор — чисто.
+**Коммиты:** «feat: ротация User-Agent, задержки, ретраи и прокси в FetchWithColly (TASK-046)».
+**Что осталось / блокеры:** прокси протестирован по коду (SetProxy из PROXY_URL); реальный прокси на этой машине не настроен — проверка шага 2 ограничена логикой/конфигом.

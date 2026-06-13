@@ -1055,7 +1055,7 @@
         "Ожидаемый результат: каждый запрос с разным User-Agent, задержки соблюдаются"
       ],
       "dependencies": ["TASK-040"],
-      "status": "pending"
+      "status": "done"
     },
 
     {
