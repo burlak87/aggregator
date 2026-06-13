@@ -333,3 +333,14 @@
 **Тесты:** unit на фикстуре — 2 вакансии (3-я без текста пропущена), корректные title/permalink/date/metadata.link. Live: `--channel=durov` → 18 сообщений сохранены с датами и permalink-URL; источник создан как type=telegram, is_active=true (тестовые данные затем удалены каскадом).
 **Коммиты:** «feat: парсер публичных Telegram-каналов через t.me/s/ (TASK-008)».
 **Что осталось / блокеры:** многие job-каналы отключают публичное превью (t.me/s/ отдаёт 0 сообщений) — для них нужен Bot API (TASK-048). Реальные telegram-источники в seed не добавлял (зависят от внешних каналов); поток GetActiveByType готов и сработает при добавлении активных telegram-источников.
+
+### 2026-06-13 — TASK-012: Фоновый воркер парсинга по расписанию (cron + Redis lock)
+**Статус:** done
+**Что сделано:**
+- `service.AggregatorWorker`: проход по активным источникам (SourceRepo.GetActive) с диспетчеризацией — telegram → TelegramChannelParser, hh.ru → HHParser по списку стеков (`PARSE_STACKS`, default golang; MaxPages=5 для фонового прохода); прочие website-источники пропускаются (TASK-049). После каждого источника BatchInsert + обновление sources.last_parsed_at; логируются старт, счётчики добавленных, ошибки.
+- `service.RedisLock` (SET NX PX): `RunOnce` под локом `aggregator:parse:lock` (TTL 30м) — второй параллельный инстанс получает отказ и пропускает запуск; при отсутствии Redis (nil-клиент) работает без распределённого лока.
+- `RunScheduled` по cfg.ParseInterval; `internal/cmd/aggregator.go RunAggregator` получает redis-клиент из main (rdb теперь хранится и прокидывается).
+
+**Тесты:** интеграционные — RedisLock: первый TryLock захватывает, второй на том же ключе отказывает, после release снова захватывает; AggregatorWorker.RunOnce с инъекцией фейковых hh/tg-парсеров сохраняет 2 вакансии и обновляет last_parsed_at обоих источников. Live-демо лока: worker-1 acquired=true, параллельный worker-2=false, worker-3 после release=true. Compose app в логах: `redis connected`, `aggregator: started, interval=6h, stacks=[golang]`. Полный `go test ./...` зелёный.
+**Коммиты:** «feat: фоновый воркер парсинга по расписанию с Redis-локом (TASK-012)».
+**Что осталось / блокеры:** hh.ru требует поисковый запрос — воркер парсит по PARSE_STACKS (не «все вакансии»); расширение списка стеков/источников — конфиг/TASK-049.
