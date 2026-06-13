@@ -157,3 +157,15 @@
 **Тесты:** live (сервер :18099 + compose-postgres) — все 6 шагов задачи: register 201, дубль 409, login 200, неверный 401, password_hash = `$2a$12$...` (bcrypt), 6-я попытка login -> 429; refresh: валидный -> 200, мусор/access-как-refresh -> 401. Unit: `go test ./internal/service ./internal/handler` — round-trip токенов, чужой секрет, истёкший токен, rate-limit (в т.ч. изоляция по IP) — PASS.
 **Коммиты:** «feat: регистрация и вход через Email+Password с JWT (TASK-013)».
 **Что осталось / блокеры:** rate-limit пока in-memory (per-process); для горизонтального масштабирования нужен Redis-бэкенд (отметить при TASK-012/инфраструктуре). OAuth (Google/GitHub/Telegram) — TASK-014/015.
+
+### 2026-06-13 — TASK-009: Shadow checker (фильтрация теневых вакансий)
+**Статус:** done
+**Что сделано:**
+- `internal/service/shadow_checker.go` переписан: эвристики — короткий заголовок (<4), короткое описание (<40), нет компании (+25), нет зарплаты (+10), нет зарплаты при требовании 5+ лет (+30, regex), подозрительные формулировки (+40); порог 50. Методы Check(models.Vacancy) и CheckJob(repository.Job) через общий evaluateShadow.
+- `ShadowWorker` (shadow_worker.go) сканирует ReadAll, помечает is_shadow=true и shadow_reason (НЕ удаляет), пропускает записи без изменения состояния. Точка входа `cmd/worker/shadow_checker`.
+- `JobRepo.MarkShadow` и `ListVisible` (выдача без теневых — для API по умолчанию в TASK-010).
+- `models.Vacancy.Company` добавлено (нужно для эвристики «нет компании»).
+
+**Тесты:** unit (фейк→shadow, реальная→не shadow, подозрительная→shadow) — PASS; live: фейк-вакансия (нет компании/зарплаты, «опыт от 5 лет») вставлена → воркер пометил is_shadow=t с причиной, 68 реальных вакансий не задеты → фейк исключён из ListVisible (count=0). Тестовые данные удалены.
+**Коммиты:** «feat: shadow checker — пометка теневых вакансий фоновым воркером (TASK-009)».
+**Что осталось / блокеры:** шаг «GET /api/vacancies» проверен на уровне репозитория (ListVisible); HTTP-эндпоинт — TASK-010 (зависит от TASK-009). False-positive по слову «telegram» и русские паттерны — отдельный bugfix TASK-043.
