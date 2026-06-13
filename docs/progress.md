@@ -191,3 +191,15 @@
 **Тесты:** live: существующий uuid → 200 с полными полями (skills — массив, description 2464 символов); нулевой uuid → 404; is_shadow=true → 404 (после отката снова 200); битый uuid → 404. `go test ./internal/handler` — PASS.
 **Коммиты:** включены в коммит TASK-010 + «feat: unit-тесты detail-эндпоинта».
 **Что осталось / блокеры:** нет.
+
+### 2026-06-13 — TASK-030: Инициализация фронтенда Vue.js 3
+**Статус:** done
+**Что сделано:**
+- `web/`: Vite 7 + Vue 3.5 + TypeScript; подключены Pinia, Vue Router, VueUse, Axios.
+- Tailwind v4 через `@tailwindcss/vite`; тёмная тема class-стратегией — `@custom-variant dark` в style.css + Pinia-store `theme` (localStorage + системная prefers-color-scheme), переключатель в шапке.
+- Роуты `/`, `/vacancies/:id`, `/tracker`, `/profile` (lazy-загрузка views).
+- `vite.config.ts`: proxy `/api` → `http://localhost:8080`; api-клиент (`src/api/client.ts`) к GET /api/vacancies и /api/vacancies/:id; список и детальная страница рендерят данные бэкенда.
+
+**Тесты:** `npm install` ок (esbuild postinstall одобрен); `npm run dev` — Vite на :5173, `/` и `/vacancies/test` отдают 200 (SPA fallback), без ошибок трансформации в логе; `npm run build` (vue-tsc + vite build) — type-check без ошибок, 97 модулей собраны. node_modules/dist/*.tsbuildinfo в .gitignore.
+**Коммиты:** «feat: инициализация фронтенда Vue 3 (Vite, Pinia, Router, Tailwind) (TASK-030)».
+**Что осталось / блокеры:** переключение тёмной темы проверено по логике (store + @custom-variant) — визуально подтверждается в браузере; полноценный список с фильтрами/сортировкой — TASK-031.
