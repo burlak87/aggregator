@@ -169,3 +169,25 @@
 **Тесты:** unit (фейк→shadow, реальная→не shadow, подозрительная→shadow) — PASS; live: фейк-вакансия (нет компании/зарплаты, «опыт от 5 лет») вставлена → воркер пометил is_shadow=t с причиной, 68 реальных вакансий не задеты → фейк исключён из ListVisible (count=0). Тестовые данные удалены.
 **Коммиты:** «feat: shadow checker — пометка теневых вакансий фоновым воркером (TASK-009)».
 **Что осталось / блокеры:** шаг «GET /api/vacancies» проверен на уровне репозитория (ListVisible); HTTP-эндпоинт — TASK-010 (зависит от TASK-009). False-positive по слову «telegram» и русские паттерны — отдельный bugfix TASK-043.
+
+### 2026-06-13 — TASK-010: REST API GET /api/vacancies (фильтры, сортировка, пагинация)
+**Статус:** done
+**Что сделано:**
+- `JobRepo.List(ListParams)`: динамический SQL по stack[] (overlap по skills[] без учёта регистра ИЛИ ILIKE по title), market, work_format, level, salary_min, salary_max; всегда исключает is_shadow; ORDER BY published_at|salary|rank; LIMIT/OFFSET; отдельный COUNT(total).
+- `GET /api/vacancies` → `{data,total,page,per_page}`; дефолты market=cis, sort_by=published_at, page=1, per_page=20 (cap 100); поддержка `stack[]` и `stack`.
+- `Job` расширен skills/requirements/market/work_format/level; **insertJobSQL теперь сохраняет skills и requirements** (раньше терялись — выявлено тестом).
+
+**Тесты:** live (сервер + compose): структура ответа, stack[]=golang&market=cis (58), sort_by=salary&page=2&per_page=10, level=senior&work_format=remote (1 контролируемая запись), отсутствие is_shadow в выдаче — все 5 шагов; интеграционный тест List (исключение теней/стек/сорт/пагинация) — PASS.
+**Коммиты:** «feat: REST API GET /api/vacancies — фильтры, сортировка, пагинация (TASK-010)».
+**Что осталось / блокеры:** нет.
+
+### 2026-06-13 — TASK-011: REST API GET /api/vacancies/:id (детальная)
+**Статус:** done
+**Что сделано:**
+- `GET /api/vacancies/:id` (реализован вместе с TASK-010): `JobRepo.GetByVacancyID(id, includeShadow=false)` — полная запись (title, company, location, salary, description, requirements, skills[], url, source, published).
+- Несуществующий или теневой id → 404 `{"error":"vacancy not found"}`; битый uuid отсекается регуляркой (404, не 500).
+- Unit-тесты на atoiDefault и валидацию uuid.
+
+**Тесты:** live: существующий uuid → 200 с полными полями (skills — массив, description 2464 символов); нулевой uuid → 404; is_shadow=true → 404 (после отката снова 200); битый uuid → 404. `go test ./internal/handler` — PASS.
+**Коммиты:** включены в коммит TASK-010 + «feat: unit-тесты detail-эндпоинта».
+**Что осталось / блокеры:** нет.
