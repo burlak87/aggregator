@@ -276,3 +276,16 @@
 **Тесты:** live (compose app): сервер стартует, GET /health → 200, GET /api/vacancies → 200; auth/applications через router работают (register 201, без токена 401). Интеграционный тест `TimerService.RunOnce` с фейковым парсером — 2 вакансии сохранены в БД, зарплата распарсена. Unit: parseSalary, vacancyMapToJob. `go build`/`go vet`/весь набор — чисто.
 **Коммиты:** «feat: реализация заглушек (router, RestService, SenderService) и сохранение в TimerService (TASK-044)».
 **Что осталось / блокеры:** GET-эндпоинт вакансий доступен по `/api/vacancies` (не `/vacancies` — единый путь с TASK-010, без дублирования). ConfigParserService содержит плейсхолдер-источник; реальные SourceConfig с селекторами — TASK-049. Полноценная точка входа с горутинами (server+aggregator+bot) — TASK-045.
+
+### 2026-06-13 — TASK-045: [BUGFIX] Точка входа приложения (main + internal/cmd)
+**Статус:** done
+**Что сделано:**
+- `cmd/main.go`: загрузка .env/config → postgres pool → redis (опционально, предупреждение при недоступности) → запуск server/aggregator/bot в горутинах через sync.WaitGroup → ожидание SIGINT/SIGTERM → wg.Wait при остановке.
+- `internal/cmd/server.go RunServer(ctx, cfg, pool)`: gin через `router.New`, graceful shutdown сервера по ctx.Done.
+- `internal/cmd/aggregator.go RunAggregator(ctx, cfg, pool)`: `TimerService.Run` по cfg.ParseInterval.
+- `internal/cmd/bot.go RunBot(ctx, cfg)`: заглушка (лог), блокируется до отмены контекста (полный бот — TASK-022).
+- `pkg/db/redis.go NewClientRedis`: подключение с PING.
+
+**Тесты:** локальный запуск бинаря — логи `redis connected`, `aggregator: started, interval=6h`, `listening on :18099`; `curl /health` → 200; SIGINT → `aggregator stopped` / `server stopped` / `all components stopped`, паник нет (grep panic = 0). Compose app пересобран, в логах все три компонента стартуют. `go build`/`go vet` чисто.
+**Коммиты:** «feat: точка входа с горутинами server/aggregator/bot + graceful shutdown (TASK-045)».
+**Что осталось / блокеры:** сигнатуры Run* принимают pool дополнительно к (ctx, cfg) — пул создаётся один раз в main (вместо дублирования соединения в каждом компоненте). Redis-клиент создаётся, но пока используется только для PING — лок парсинга/лимиты на Redis придут в TASK-012/020.
