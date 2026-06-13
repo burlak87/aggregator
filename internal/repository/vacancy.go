@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -76,11 +78,19 @@ func (r *JobRepo) ensureSource(ctx context.Context, name string) (string, error)
 const insertJobSQL = `
 	INSERT INTO vacancies (id, source_id, title, company, location, url, description, requirements, skills,
 	                       salary_min, salary_max, currency,
-	                       published_at, metadata, match_score, rank, is_shadow, shadow_reason)
+	                       published_at, metadata, match_score, rank, is_shadow, shadow_reason, fingerprint)
 	VALUES (COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2, $3, $4, $5,
 	        COALESCE(NULLIF($6, ''), 'urn:aggregator:' || gen_random_uuid()::text),
-	        $7, $8, $9, NULLIF($10, 0), NULLIF($11, 0), $12, $13, $14, $15, $16, $17, $18)
-	ON CONFLICT (url) DO NOTHING`
+	        $7, $8, $9, NULLIF($10, 0), NULLIF($11, 0), $12, $13, $14, $15, $16, $17, $18, $19)
+	ON CONFLICT DO NOTHING`
+
+// Fingerprint — стабильный отпечаток вакансии для дедупликации:
+// SHA256(lower(url + title + company)). Должен совпадать с формулой бэкфилла
+// в миграции 000006.
+func Fingerprint(url, title, company string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(url + title + company)))
+	return hex.EncodeToString(sum[:])
+}
 
 func (r *JobRepo) insertArgs(j Job, sourceID string) []any {
 	if j.Metadata == nil {
@@ -97,6 +107,7 @@ func (r *JobRepo) insertArgs(j Job, sourceID string) []any {
 		j.ID, sourceID, j.Title, j.Company, j.Location, j.URL, j.Description, j.Requirements, j.Skills,
 		j.Salary, j.SalaryMax, j.Currency,
 		published, j.Metadata, j.MatchScore, j.Rank, j.IsShadow, j.ShadowReason,
+		Fingerprint(j.URL, j.Title, j.Company),
 	}
 }
 
