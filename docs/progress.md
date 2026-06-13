@@ -214,3 +214,15 @@
 **Тесты:** end-to-end через Vite-прокси на живом бэкенде (compose app): фильтр stack[]=golang&market=cis → 58, карточки со skills; sort_by=salary → убывание; detail через прокси → 200; SPA-маршруты /, /vacancies/:id, /tracker, /profile → 200; `npm run build` (type-check) — без ошибок.
 **Коммиты:** «feat: список вакансий с карточками, фильтрами и пагинацией (TASK-031)».
 **Что осталось / блокеры:** на этой машине :8080 занят другим проектом (krampus), aggregator-app слушает :8081 — в `web/.env.local` задан `VITE_API_TARGET=http://localhost:8081` (gitignored). Infinite scroll не делал (выбрал Prev/Next — допускается критериями).
+
+### 2026-06-13 — TASK-016: Миграции и репозитории Application и Resume
+**Статус:** done
+**Что сделано:**
+- Миграция 000004: `applications` (FK user_id и vacancy_id → ON DELETE CASCADE, status CHECK sent|viewed|interview|offer|rejected, UNIQUE(user_id,vacancy_id), индекс по user_id) и `resumes` (parsed_skills text[], parsed_experience/education jsonb, частичный UNIQUE-индекс «одно primary на пользователя»).
+- `ApplicationRepo`: Create, GetByUser, UpdateStatus (только владелец), Delete (только владелец), CountActiveByUser (active = status ≠ rejected).
+- `ResumeRepo`: Create (в транзакции сбрасывает прежнее primary), GetPrimaryByUser, UpdateParsedData.
+- `models.ResumeRecord` (строка БД) выделена отдельно от существующей `models.Resume` (доменная модель матчинга в provider/matcher).
+
+**Тесты:** migrate up — \d applications/\d resumes показывают все поля, FK CASCADE и CHECK; интеграционные: CountActiveByUser=3 (после rejected →2), ON DELETE CASCADE удаляет отклики при удалении пользователя, второе primary-резюме сбрасывает первое + UpdateParsedData. Полный `go test ./...` зелёный.
+**Коммиты:** «feat: миграции и репозитории Application и Resume (TASK-016)».
+**Что осталось / блокеры:** HTTP CRUD трекера и application_history — TASK-017; загрузка/парсинг файла резюме — TASK-018.
