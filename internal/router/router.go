@@ -12,11 +12,13 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 // Deps — зависимости, нужные для сборки роутера.
 type Deps struct {
 	Pool      *pgxpool.Pool
+	Redis     *redis.Client
 	JWTSecret string
 	BotToken  string
 }
@@ -34,8 +36,13 @@ func New(d Deps) *gin.Engine {
 	authService := service.NewAuthService(repository.NewUserRepo(d.Pool), d.JWTSecret, d.BotToken)
 	handler.NewAuthHandler(authService).RegisterRoutes(engine)
 
+	subRepo := repository.NewSubscriptionRepo(d.Pool)
+
 	jobRepo := repository.NewJobRepo(d.Pool)
-	handler.NewVacancyHandler(service.NewRestService(jobRepo)).RegisterRoutes(engine)
+	handler.NewVacancyHandler(service.NewRestService(jobRepo)).RegisterRoutes(engine,
+		handler.OptionalAuth(authService),
+		handler.CheckDailyLimit(d.Redis, subRepo, handler.DailyViewLimit()),
+	)
 
 	handler.NewApplicationHandler(repository.NewApplicationRepo(d.Pool), authService).RegisterRoutes(engine)
 

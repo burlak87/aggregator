@@ -56,7 +56,7 @@ func main() {
 		}()
 	}
 
-	run("server", func() error { return cmd.RunServer(ctx, cfg, pool) })
+	run("server", func() error { return cmd.RunServer(ctx, cfg, pool, rdb) })
 	run("aggregator", func() error { return cmd.RunAggregator(ctx, cfg, pool, rdb) })
 	run("bot", func() error { return cmd.RunBot(ctx, cfg) })
 

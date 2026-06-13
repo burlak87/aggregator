@@ -19,9 +19,11 @@ func NewVacancyHandler(rest *service.RestService) *VacancyHandler {
 	return &VacancyHandler{rest: rest}
 }
 
-func (h *VacancyHandler) RegisterRoutes(r gin.IRouter) {
+// RegisterRoutes регистрирует маршруты вакансий. listMiddleware применяется к
+// списочному эндпоинту (например, OptionalAuth + дневной лимит для Free).
+func (h *VacancyHandler) RegisterRoutes(r gin.IRouter, listMiddleware ...gin.HandlerFunc) {
 	g := r.Group("/api/vacancies")
-	g.GET("", h.list)
+	g.GET("", append(append([]gin.HandlerFunc{}, listMiddleware...), h.list)...)
 	g.GET("/:id", h.getByID)
 }
 

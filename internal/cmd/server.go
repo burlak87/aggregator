@@ -12,12 +12,18 @@ import (
 	"aggregator/pkg/config"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 // RunServer поднимает HTTP-сервер на cfg.HTTPPort и корректно останавливает
 // его при отмене контекста.
-func RunServer(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool) error {
-	engine := router.New(router.Deps{Pool: pool, JWTSecret: jwtSecret(), BotToken: cfg.TelegramBotToken})
+func RunServer(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, rdb *redis.Client) error {
+	engine := router.New(router.Deps{
+		Pool:      pool,
+		Redis:     rdb,
+		JWTSecret: jwtSecret(),
+		BotToken:  cfg.TelegramBotToken,
+	})
 
 	srv := &http.Server{Addr: cfg.HTTPPort, Handler: engine}
 
