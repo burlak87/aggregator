@@ -1,10 +1,144 @@
 <script setup lang="ts">
-// Заглушка трекера откликов (Kanban) — будет реализована в TASK-034.
+import { computed, onMounted, ref } from 'vue'
+import {
+  fetchApplications,
+  updateApplicationStatus,
+  deleteApplication,
+  type Application,
+  type ApplicationStatus,
+} from '@/api/client'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+
+const columns: { status: ApplicationStatus; title: string }[] = [
+  { status: 'sent', title: 'Отправлено' },
+  { status: 'viewed', title: 'Просмотрено' },
+  { status: 'interview', title: 'Собеседование' },
+  { status: 'offer', title: 'Оффер' },
+  { status: 'rejected', title: 'Отклонено' },
+]
+
+const apps = ref<Application[]>([])
+const slotsLeft = ref(0)
+const freeLimit = ref(5)
+const loading = ref(false)
+const error = ref('')
+const dragId = ref<string | null>(null)
+
+onMounted(load)
+
+async function load() {
+  if (!auth.isAuthenticated) {
+    error.value = 'Войдите, чтобы увидеть трекер откликов'
+    return
+  }
+  loading.value = true
+  error.value = ''
+  try {
+    const res = await fetchApplications()
+    apps.value = res.data
+    slotsLeft.value = res.slots_left
+    freeLimit.value = res.free_limit
+  } catch {
+    error.value = 'Не удалось загрузить трекер'
+  } finally {
+    loading.value = false
+  }
+}
+
+function byStatus(status: ApplicationStatus) {
+  return apps.value.filter((a) => a.status === status)
+}
+
+const usedSlots = computed(() => freeLimit.value - slotsLeft.value)
+
+function onDragStart(id: string) {
+  dragId.value = id
+}
+
+async function onDrop(status: ApplicationStatus) {
+  const id = dragId.value
+  dragId.value = null
+  if (!id) return
+  const app = apps.value.find((a) => a.id === id)
+  if (!app || app.status === status) return
+
+  const prev = app.status
+  app.status = status // оптимистично
+  try {
+    await updateApplicationStatus(id, status)
+    await load() // обновляем счётчики (rejected меняет активные слоты)
+  } catch {
+    app.status = prev // откат
+    error.value = 'Не удалось обновить статус'
+  }
+}
+
+async function onDelete(app: Application) {
+  if (!window.confirm(`Удалить отклик «${app.vacancy_title}»?`)) return
+  try {
+    await deleteApplication(app.id)
+    await load()
+  } catch {
+    error.value = 'Не удалось удалить отклик'
+  }
+}
+
+function formatDate(s: string) {
+  const d = new Date(s)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('ru-RU')
+}
 </script>
 
 <template>
   <section>
-    <h1 class="text-2xl font-bold mb-4">Трекер откликов</h1>
-    <p class="text-gray-500">Здесь появится Kanban-доска откликов.</p>
+    <div class="flex items-center justify-between mb-4 gap-3">
+      <h1 class="text-2xl font-bold">Трекер откликов</h1>
+      <span v-if="auth.isAuthenticated" class="text-sm text-gray-500">
+        Слотов: {{ usedSlots }} из {{ freeLimit }} (свободно {{ slotsLeft }})
+      </span>
+    </div>
+
+    <p v-if="loading" class="text-gray-500">Загрузка…</p>
+    <p v-else-if="error" class="text-amber-600 dark:text-amber-400">{{ error }}</p>
+
+    <div v-else class="grid gap-3 md:grid-cols-5">
+      <div
+        v-for="col in columns"
+        :key="col.status"
+        class="rounded-lg border border-gray-200 dark:border-gray-800 p-2 min-h-[120px]"
+        @dragover.prevent
+        @drop="onDrop(col.status)"
+      >
+        <div class="text-xs font-semibold uppercase text-gray-500 mb-2 px-1">
+          {{ col.title }} ({{ byStatus(col.status).length }})
+        </div>
+
+        <article
+          v-for="app in byStatus(col.status)"
+          :key="app.id"
+          class="rounded-md border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-2 mb-2 cursor-move"
+          draggable="true"
+          @dragstart="onDragStart(app.id)"
+        >
+          <div class="text-sm font-medium leading-tight">{{ app.vacancy_title }}</div>
+          <div class="text-xs text-gray-500">{{ app.vacancy_company || '—' }}</div>
+          <div class="flex items-center justify-between mt-1">
+            <span class="text-[11px] text-gray-400">{{ formatDate(app.applied_at) }}</span>
+            <button
+              class="text-[11px] text-red-500 hover:underline"
+              @click="onDelete(app)"
+            >
+              удалить
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <p v-if="auth.isAuthenticated && !loading && !error && apps.length === 0" class="text-gray-500 mt-4">
+      Пока нет откликов. Добавьте вакансию из её страницы.
+    </p>
   </section>
 </template>

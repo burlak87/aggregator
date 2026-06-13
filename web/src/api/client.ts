@@ -88,3 +88,35 @@ export async function fetchMatch(vacancyId: string): Promise<SkillMatch> {
 export async function addToTracker(vacancyId: string): Promise<void> {
   await api.post('/api/applications', { vacancy_id: vacancyId })
 }
+
+export type ApplicationStatus = 'sent' | 'viewed' | 'interview' | 'offer' | 'rejected'
+
+export interface Application {
+  id: string
+  vacancy_id: string
+  status: ApplicationStatus
+  applied_at: string
+  vacancy_title: string
+  vacancy_company: string
+  vacancy_url: string
+}
+
+export interface ApplicationsResponse {
+  data: Application[]
+  active: number
+  free_limit: number
+  slots_left: number
+}
+
+export async function fetchApplications(): Promise<ApplicationsResponse> {
+  const { data } = await api.get<ApplicationsResponse>('/api/applications')
+  return data
+}
+
+export async function updateApplicationStatus(id: string, status: ApplicationStatus): Promise<void> {
+  await api.patch(`/api/applications/${id}`, { status })
+}
+
+export async function deleteApplication(id: string): Promise<void> {
+  await api.delete(`/api/applications/${id}`)
+}

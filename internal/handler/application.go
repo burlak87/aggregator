@@ -76,15 +76,29 @@ func (h *ApplicationHandler) create(c *gin.Context) {
 }
 
 func (h *ApplicationHandler) list(c *gin.Context) {
-	apps, err := h.repo.GetByUser(c.Request.Context(), c.GetString("user_id"))
+	userID := c.GetString("user_id")
+
+	apps, err := h.repo.ListByUserWithVacancy(c.Request.Context(), userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list applications"})
 		return
 	}
 	if apps == nil {
-		apps = []models.Application{}
+		apps = []repository.ApplicationView{}
 	}
-	c.JSON(http.StatusOK, gin.H{"data": apps})
+
+	active, err := h.repo.CountActiveByUser(c.Request.Context(), userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count applications"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":       apps,
+		"active":     active,
+		"free_limit": FreeActiveLimit,
+		"slots_left": max(0, FreeActiveLimit-active),
+	})
 }
 
 type updateStatusRequest struct {

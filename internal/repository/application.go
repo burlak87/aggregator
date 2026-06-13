@@ -70,6 +70,41 @@ func (r *ApplicationRepo) GetByUser(ctx context.Context, userID string) ([]model
 	return apps, rows.Err()
 }
 
+// ApplicationView — отклик с краткими данными вакансии (для трекера).
+type ApplicationView struct {
+	models.Application
+	VacancyTitle   string `json:"vacancy_title"`
+	VacancyCompany string `json:"vacancy_company"`
+	VacancyURL     string `json:"vacancy_url"`
+}
+
+// ListByUserWithVacancy возвращает отклики пользователя вместе с названием,
+// компанией и ссылкой вакансии (JOIN vacancies).
+func (r *ApplicationRepo) ListByUserWithVacancy(ctx context.Context, userID string) ([]ApplicationView, error) {
+	rows, err := r.client.Query(ctx, `
+		SELECT a.id, a.user_id, a.vacancy_id, a.status, a.rank, a.notes, a.applied_at, a.updated_at,
+		       v.title, v.company, v.url
+		FROM applications a
+		JOIN vacancies v ON v.id = a.vacancy_id
+		WHERE a.user_id = $1::uuid
+		ORDER BY a.applied_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var views []ApplicationView
+	for rows.Next() {
+		var v ApplicationView
+		if err := rows.Scan(&v.ID, &v.UserID, &v.VacancyID, &v.Status, &v.Rank, &v.Notes, &v.AppliedAt, &v.UpdatedAt,
+			&v.VacancyTitle, &v.VacancyCompany, &v.VacancyURL); err != nil {
+			return nil, err
+		}
+		views = append(views, v)
+	}
+	return views, rows.Err()
+}
+
 // UpdateStatus меняет статус отклика, принадлежащего пользователю, и пишет
 // запись в application_history. Возвращает false, если отклик не найден (или чужой).
 func (r *ApplicationRepo) UpdateStatus(ctx context.Context, userID, id, status string) (bool, error) {
