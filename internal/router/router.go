@@ -51,6 +51,8 @@ func New(d Deps) *gin.Engine {
 
 	handler.NewMatchHandler(jobRepo, resumeRepo, authService).RegisterRoutes(engine)
 
+	handler.NewAnalyticsHandler(repository.NewAnalyticsRepo(d.Pool), d.Redis, authService, subRepo).RegisterRoutes(engine)
+
 	return engine
 }
 
