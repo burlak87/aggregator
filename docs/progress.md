@@ -144,3 +144,16 @@
 **Тесты:** unit — hh/habr/unsupported/unavailable PASS; live: реальная вакансия hh — skills={Golang}, description 4648 символов, requirements выделены; несуществующий URL — без паники; batch — 50/50 вакансий дозаполнены.
 **Коммиты:** «feat: детальный парсер вакансии — description, requirements, skills (TASK-007)».
 **Что осталось / блокеры:** live-проверка habr будет возможна после TASK-029 (парсер списка habr); разбор habr-детали покрыт unit-тестом по реальной структуре страницы.
+
+### 2026-06-13 — TASK-013: Регистрация и вход через Email+Password (JWT)
+**Статус:** done
+**Что сделано:**
+- `internal/handler/auth.go`: POST /api/auth/register|login|refresh; валидация через binding-теги; register -> 201 с парой токенов, повтор email -> 409, login неверный -> 401.
+- `internal/service/auth_service.go`: bcrypt cost 12; JWT HS256, access TTL 15м, refresh TTL 30д; дискриминация типа токена (typ=access|refresh); VerifyAccess для middleware.
+- `RequireAuth` middleware (Bearer) и `RateLimitPerIP` (скользящее окно, 5/мин на IP для /login).
+- `UserRepo` (Create с обработкой 23505 -> ErrEmailTaken, GetByEmail, GetByID), модель `User`, `JWT_SECRET` из ENV (+ предупреждение для dev-дефолта).
+- Подключено в `cmd/main.go`.
+
+**Тесты:** live (сервер :18099 + compose-postgres) — все 6 шагов задачи: register 201, дубль 409, login 200, неверный 401, password_hash = `$2a$12$...` (bcrypt), 6-я попытка login -> 429; refresh: валидный -> 200, мусор/access-как-refresh -> 401. Unit: `go test ./internal/service ./internal/handler` — round-trip токенов, чужой секрет, истёкший токен, rate-limit (в т.ч. изоляция по IP) — PASS.
+**Коммиты:** «feat: регистрация и вход через Email+Password с JWT (TASK-013)».
+**Что осталось / блокеры:** rate-limit пока in-memory (per-process); для горизонтального масштабирования нужен Redis-бэкенд (отметить при TASK-012/инфраструктуре). OAuth (Google/GitHub/Telegram) — TASK-014/015.

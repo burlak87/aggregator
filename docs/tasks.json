@@ -297,7 +297,7 @@
         "Ожидаемый результат: регистрация и вход работают, пароли защищены, rate limit активен"
       ],
       "dependencies": ["TASK-003", "TASK-004"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-014",
