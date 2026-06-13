@@ -376,3 +376,14 @@
 **Тесты:** `npm run build` (vue-tsc) — без ошибок типов; dev-сервер: SPA-маршрут `/vacancies/:id` → 200, API через прокси отдаёт все требуемые поля, модуль трансформируется без ошибок. Auth-gated части (матчинг/трекер) написаны под проверенные ранее контракты API (TASK-017/019).
 **Коммиты:** «feat: детальная страница вакансии с матчингом и трекером (TASK-032)».
 **Что осталось / блокеры:** полноценная E2E-проверка кнопок в браузере требует UI входа (TASK-033, зависит от OAuth TASK-014) — токен сейчас попадает в localStorage только программно.
+
+### 2026-06-13 — TASK-034: Frontend — дашборд трекера откликов (Kanban)
+**Статус:** done
+**Что сделано:**
+- Бэкенд: `ApplicationRepo.ListByUserWithVacancy` (JOIN vacancies → title/company/url); `GET /api/applications` обогащён vacancy-данными + поля active/free_limit/slots_left.
+- Фронтенд `TrackerView.vue`: 5 колонок Kanban (Отправлено/Просмотрено/Собеседование/Оффер/Отклонено), карточки с названием/компанией/датой; native HTML5 drag-and-drop переноса между колонками с оптимистичным обновлением статуса (PATCH) и откатом при ошибке; удаление с window.confirm; счётчик «слотов X из Y».
+- api-методы fetchApplications/updateApplicationStatus/deleteApplication.
+
+**Тесты:** `npm run build` (vue-tsc) — без ошибок; live (token): обогащённый GET (vacancy_title/company, active=1, slots_left=4), PATCH→interview 200, после rejected active=0/slots_left=5, DELETE 204. Репозиторий/handler тесты зелёные.
+**Коммиты:** «feat: Kanban-дашборд трекера откликов (TASK-034)».
+**Что осталось / блокеры:** drag-and-drop проверяется в браузере; контракт API и сборка подтверждены. UI входа — TASK-033 (после OAuth TASK-014).

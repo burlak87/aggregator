@@ -760,7 +760,7 @@
         "Ожидаемый результат: Kanban работает, drag-and-drop обновляет статус"
       ],
       "dependencies": ["TASK-017", "TASK-030"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-035",
