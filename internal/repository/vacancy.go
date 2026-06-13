@@ -206,6 +206,34 @@ func (r *JobRepo) UpdateDetails(ctx context.Context, url, description, requireme
 	return err
 }
 
+// MarkShadow проставляет признак теневой вакансии и причину по id.
+func (r *JobRepo) MarkShadow(ctx context.Context, id string, isShadow bool, reason string) error {
+	_, err := r.client.Exec(ctx, `
+		UPDATE vacancies SET is_shadow = $1, shadow_reason = $2 WHERE id = $3::uuid`,
+		isShadow, reason, id)
+	return err
+}
+
+// ListVisible возвращает не-теневые вакансии (для выдачи по умолчанию).
+func (r *JobRepo) ListVisible(ctx context.Context, limit int) ([]Job, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v
+		JOIN sources s ON s.id = v.source_id
+		WHERE v.is_shadow = false
+		ORDER BY COALESCE(v.published_at, v.created_at) DESC
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanJobs(rows)
+}
+
 // ListWithoutDetails возвращает вакансии источника без описания (для дозаполнения).
 func (r *JobRepo) ListWithoutDetails(ctx context.Context, source string, limit int) ([]Job, error) {
 	if limit <= 0 {
