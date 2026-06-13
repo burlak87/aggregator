@@ -4,17 +4,16 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"math/rand"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"aggregator/internal/helpers"
 	"aggregator/internal/repository"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/gocolly/colly"
 )
 
 // HHParser — парсер поисковой выдачи hh.ru.
@@ -34,31 +33,11 @@ func NewHHParser() *HHParser {
 	}
 }
 
-// userAgents — пул реальных браузерных User-Agent для ротации.
-var userAgents = []string{
-	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0",
-	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
-	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0",
-	"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:139.0) Gecko/20100101 Firefox/139.0",
-	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:139.0) Gecko/20100101 Firefox/139.0",
-	"Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
-}
+// RandomUserAgent / RandomDelay — тонкие обёртки над общим пулом в helpers
+// (ротация User-Agent и задержки реализованы централизованно, TASK-046).
+func RandomUserAgent() string { return helpers.RandomUserAgent() }
 
-func RandomUserAgent() string {
-	return userAgents[rand.Intn(len(userAgents))]
-}
-
-// RandomDelay возвращает случайную задержку в диапазоне [min, max].
-func RandomDelay(min, max time.Duration) time.Duration {
-	if max <= min {
-		return min
-	}
-	return min + time.Duration(rand.Int63n(int64(max-min)))
-}
+func RandomDelay(min, max time.Duration) time.Duration { return helpers.RandomDelay(min, max) }
 
 // Parse обходит все страницы поисковой выдачи hh.ru по запросу stack.
 func (p *HHParser) Parse(ctx context.Context, stack string) ([]repository.Job, error) {
@@ -78,7 +57,7 @@ func (p *HHParser) Parse(ctx context.Context, stack string) ([]repository.Job, e
 		pageURL := fmt.Sprintf("%s/search/vacancy?text=%s&page=%d",
 			p.BaseURL, url.QueryEscape(stack), page)
 
-		html, err := fetchWithRandomUA(pageURL)
+		html, err := helpers.FetchWithColly(pageURL)
 		if err != nil {
 			if page == 0 {
 				return nil, fmt.Errorf("fetch hh page 0: %w", err)
@@ -100,26 +79,6 @@ func (p *HHParser) Parse(ctx context.Context, stack string) ([]repository.Job, e
 	}
 
 	return all, nil
-}
-
-func fetchWithRandomUA(pageURL string) (string, error) {
-	var html string
-	c := colly.NewCollector()
-
-	c.OnRequest(func(r *colly.Request) {
-		r.Headers.Set("User-Agent", RandomUserAgent())
-		r.Headers.Set("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
-	})
-	c.OnResponse(func(r *colly.Response) {
-		html = string(r.Body)
-	})
-
-	if err := c.Visit(pageURL); err != nil {
-		return "", err
-	}
-	c.Wait()
-
-	return html, nil
 }
 
 // ParseHHSearchPage извлекает вакансии из HTML поисковой выдачи hh.ru.

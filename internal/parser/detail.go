@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 
+	"aggregator/internal/helpers"
+
 	"github.com/PuerkitoBio/goquery"
 )
 
@@ -19,7 +21,7 @@ type VacancyDetails struct {
 // При недоступной странице возвращает пустые поля и ошибку (без паники) —
 // запись в БД остаётся нетронутой.
 func FetchVacancyDetails(vacancyURL string) (VacancyDetails, error) {
-	html, err := fetchWithRandomUA(vacancyURL)
+	html, err := helpers.FetchWithColly(vacancyURL)
 	if err != nil {
 		return VacancyDetails{}, fmt.Errorf("fetch detail %s: %w", vacancyURL, err)
 	}
