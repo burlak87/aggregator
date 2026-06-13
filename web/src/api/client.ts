@@ -6,6 +6,15 @@ export const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+// Подставляем Bearer-токен из localStorage, если он есть.
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('access_token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
 export interface Vacancy {
   id: string
   source: string
@@ -63,4 +72,19 @@ export async function fetchVacancies(q: VacancyQuery = {}): Promise<VacancyListR
 export async function fetchVacancy(id: string): Promise<Vacancy> {
   const { data } = await api.get<Vacancy>(`/api/vacancies/${id}`)
   return data
+}
+
+export interface SkillMatch {
+  score: number
+  matched_skills: string[]
+  missing_skills: string[]
+}
+
+export async function fetchMatch(vacancyId: string): Promise<SkillMatch> {
+  const { data } = await api.get<SkillMatch>(`/api/vacancies/${vacancyId}/match`)
+  return data
+}
+
+export async function addToTracker(vacancyId: string): Promise<void> {
+  await api.post('/api/applications', { vacancy_id: vacancyId })
 }
