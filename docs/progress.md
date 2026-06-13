@@ -226,3 +226,16 @@
 **Тесты:** migrate up — \d applications/\d resumes показывают все поля, FK CASCADE и CHECK; интеграционные: CountActiveByUser=3 (после rejected →2), ON DELETE CASCADE удаляет отклики при удалении пользователя, второе primary-резюме сбрасывает первое + UpdateParsedData. Полный `go test ./...` зелёный.
 **Коммиты:** «feat: миграции и репозитории Application и Resume (TASK-016)».
 **Что осталось / блокеры:** HTTP CRUD трекера и application_history — TASK-017; загрузка/парсинг файла резюме — TASK-018.
+
+### 2026-06-13 — TASK-017: REST CRUD трекера откликов с лимитами Free-плана
+**Статус:** done
+**Что сделано:**
+- POST/GET/PATCH/DELETE `/api/applications` под `RequireAuth`; ответы 201/200/200/204.
+- Лимит Free: при ≥5 активных откликах 6-й POST → 429 `{"error":"limit reached"}` (через CountActiveByUser).
+- Миграция 000005 `application_history`; история пишется в транзакции при создании (`'' → sent`) и смене статуса (`old → new`), без дублей при установке того же статуса.
+- Валидация: битый vacancy_id/id → 422/404 (не 500), дубль вакансии в трекере → 409 (UNIQUE), статус вне enum → 422; операции скоупятся по user_id (чужой отклик → 404).
+- Подключено в main; `ApplicationRepo.GetHistory`.
+
+**Тесты:** live (compose app :8081): 5 откликов → 201, 6-й → 429; PATCH interview → 200; application_history = [('',sent),(sent,interview)]; DELETE → 204 (после — 4 отклика); POST без токена → 401. Интеграционный тест истории (вкл. no-op без дубля) — PASS.
+**Коммиты:** «feat: REST CRUD трекера откликов с лимитом Free и историей статусов (TASK-017)».
+**Что осталось / блокеры:** лимит Free захардкожен (5) — интеграция с планом подписки в TASK-020 (CheckPremium снимет лимит для premium). Frontend Kanban — TASK-034.
