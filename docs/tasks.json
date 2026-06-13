@@ -430,7 +430,7 @@
         "Ожидаемый результат: матчинг возвращает корректные matched/missing навыки и score"
       ],
       "dependencies": ["TASK-018", "TASK-011"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-020",

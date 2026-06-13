@@ -355,3 +355,13 @@
 **Тесты:** unit — извлечение из DOCX и PDF (минимальный валидный PDF строится прямо в тесте с корректным xref), ≥3 навыка из обоих форматов, отказ PNG (ErrUnsupportedResume), отсутствие false-positive. Live (локальный бинарь + compose-postgres): DOCX → 201 (5 навыков), PDF → 201 (4 навыка), PNG → 422; parsed_skills сохранены в БД.
 **Коммиты:** «feat: загрузка и парсинг резюме (PDF/DOCX) с извлечением навыков (TASK-018)».
 **Что осталось / блокеры:** parsed_experience/parsed_education пока не извлекаются (только навыки) — структурный разбор опыта/образования можно добавить позже (AI-парсинг резюме — TASK-025). Хранилище локальное; S3-совместимое — опционально.
+
+### 2026-06-13 — TASK-019: Матчинг навыков резюме с вакансией
+**Статус:** done
+**Что сделано:**
+- `service.MatchSkills(resumeSkills, vacancySkills)`: пересечение множеств с нормализацией синонимов (go→golang, postgres→postgresql, k8s→kubernetes, nodejs→node.js); возвращает score (доля покрытых навыков вакансии, 0..100, округление до 0.1), matched_skills, missing_skills (отсортированы). Простое пересечение как fallback вместо KNN/GoLearn (допускается критериями).
+- `GET /api/vacancies/:id/match` (RequireAuth): primary-резюме пользователя + skills вакансии. Нет резюме → 422, нет/теневая вакансия → 404, битый uuid → 404.
+
+**Тесты:** unit — пример из задачи (резюме [golang,postgresql,docker] vs [golang,redis,kafka] → score 33.3, matched=[golang], missing=[kafka,redis]); синонимы → 100%; пустая вакансия → 0. Live: без резюме → 422; после загрузки DOCX-резюме [golang,postgresql,docker] и матча с вакансией [golang,redis,kafka] → score 33.3, matched=[golang], missing=[kafka,redis].
+**Коммиты:** «feat: матчинг навыков резюме и вакансии (TASK-019)».
+**Что осталось / блокеры:** богатый AI-матчер (must/nice-have, опыт) уже есть в provider.Matcher для AI-флоу (TASK-024+); здесь намеренно простой детерминированный матчинг по skills[].
