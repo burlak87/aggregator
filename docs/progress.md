@@ -239,3 +239,14 @@
 **Тесты:** live (compose app :8081): 5 откликов → 201, 6-й → 429; PATCH interview → 200; application_history = [('',sent),(sent,interview)]; DELETE → 204 (после — 4 отклика); POST без токена → 401. Интеграционный тест истории (вкл. no-op без дубля) — PASS.
 **Коммиты:** «feat: REST CRUD трекера откликов с лимитом Free и историей статусов (TASK-017)».
 **Что осталось / блокеры:** лимит Free захардкожен (5) — интеграция с планом подписки в TASK-020 (CheckPremium снимет лимит для premium). Frontend Kanban — TASK-034.
+
+### 2026-06-13 — TASK-043: [BUGFIX] Ложные срабатывания ShadowChecker
+**Статус:** done
+**Что сделано:**
+- Проверка мессенджеров (telegram/whatsapp/телеграм/ватсап) теперь применяется только к источникам типа website; для telegram-источников не штрафуется (устранён false positive для вакансий из TG-каналов).
+- Добавлены русскоязычные скам-маркеры (regex): «лёгкий/легкий заработок», «гарантированный доход», «без опыта от N <рублей>».
+- `repository.Job.SourceType` (из sources.type через JOIN); `CheckJob` учитывает тип источника; `Check(models.Vacancy)` считает источник website.
+
+**Тесты:** `go test ./internal/service/...` — все PASS, в т.ч. требуемые: TG-вакансия с упоминанием telegram → is_shadow=false; title='Работа' + русские скам-фразы → is_shadow=true; website с тем же текстом набирает больше очков, чем telegram.
+**Коммиты:** «fix: shadow checker — telegram/whatsapp штраф только для website, рус. паттерны (TASK-043)».
+**Что осталось / блокеры:** нет.

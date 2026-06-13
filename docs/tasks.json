@@ -974,7 +974,7 @@
         "Ожидаемый результат: shadow checker не даёт false positive по telegram-источникам"
       ],
       "dependencies": ["TASK-039"],
-      "status": "pending"
+      "status": "done"
     },
 
     {
