@@ -17,6 +17,7 @@ import (
 // ID — uuid строки в таблице vacancies.
 type Job struct {
 	Source       string            `json:"source"`
+	SourceType   string            `json:"source_type"` // website | telegram
 	ID           string            `json:"id"`
 	Title        string            `json:"title"`
 	Company      string            `json:"company"`
@@ -47,7 +48,7 @@ func NewJobRepo(client db.ClientPostgres) *JobRepo {
 	return &JobRepo{client: client}
 }
 
-const jobColumns = `v.id, s.name, v.title, v.company, v.location, v.url, v.description,
+const jobColumns = `v.id, s.name, s.type, v.title, v.company, v.location, v.url, v.description,
 	v.requirements, v.skills,
 	COALESCE(v.salary_min, 0), COALESCE(v.salary_max, 0), v.currency,
 	v.market, COALESCE(v.work_format, ''), COALESCE(v.level, ''),
@@ -398,7 +399,7 @@ func scanJobs(rows pgx.Rows) ([]Job, error) {
 	var jobs []Job
 	for rows.Next() {
 		var j Job
-		err := rows.Scan(&j.ID, &j.Source, &j.Title, &j.Company, &j.Location, &j.URL, &j.Description,
+		err := rows.Scan(&j.ID, &j.Source, &j.SourceType, &j.Title, &j.Company, &j.Location, &j.URL, &j.Description,
 			&j.Requirements, &j.Skills,
 			&j.Salary, &j.SalaryMax, &j.Currency, &j.Market, &j.WorkFormat, &j.Level,
 			&j.Published, &j.Metadata,
