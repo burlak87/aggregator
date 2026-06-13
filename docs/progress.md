@@ -387,3 +387,15 @@
 **Тесты:** `npm run build` (vue-tsc) — без ошибок; live (token): обогащённый GET (vacancy_title/company, active=1, slots_left=4), PATCH→interview 200, после rejected active=0/slots_left=5, DELETE 204. Репозиторий/handler тесты зелёные.
 **Коммиты:** «feat: Kanban-дашборд трекера откликов (TASK-034)».
 **Что осталось / блокеры:** drag-and-drop проверяется в браузере; контракт API и сборка подтверждены. UI входа — TASK-033 (после OAuth TASK-014).
+
+### 2026-06-13 — TASK-020: Система подписок (план + лимиты)
+**Статус:** done
+**Что сделано:**
+- Миграция 000008: таблица `subscriptions` (user_id UNIQUE, plan free|premium, started_at, expires_at, payment_id); `AFTER INSERT` триггер на users авто-создаёт Free-план (любой путь регистрации) + бэкфилл существующих.
+- `SubscriptionRepo.EffectivePlan` (premium активен только если expires_at пуст/в будущем), `SetPlan` (для платёжного вебхука TASK-037).
+- Middleware: `OptionalAuth` (user_id из Bearer без обязательности), `CheckPremium` (Free/неавторизованный → 403/401), `CheckDailyLimit` (Redis-счётчик `dailyviews:<uid>:<date>`, INCR + TTL 24ч, Free сверх лимита → 429; premium и анонимные не лимитируются; fail-open при недоступном Redis).
+- `GET /api/vacancies` обёрнут OptionalAuth + CheckDailyLimit (DAILY_VIEW_LIMIT, default 15). `router.Deps` получил Redis; rdb проброшен main → RunServer → router.
+
+**Тесты:** интеграционный CheckPremium — новый пользователь free → 403, после SetPlan premium → 200, истёкший premium → снова 403 (авто-free через триггер подтверждён). Live (DAILY_VIEW_LIMIT=3): план нового пользователя = free; 3 GET /api/vacancies с Free JWT → 200, 4-й → 429; анонимный запрос не лимитируется.
+**Коммиты:** «feat: подписки и middleware плана/дневного лимита (TASK-020)».
+**Что осталось / блокеры:** CheckPremium пока не навешан на реальные premium-эндпоинты (аналитика — TASK-028, AI — TASK-024+); middleware готов и протестирован, навешивается при появлении этих ручек. Лимит трекера Free (TASK-017) можно перевести на EffectivePlan, чтобы premium снимал лимит.
