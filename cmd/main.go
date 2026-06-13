@@ -2,15 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
-	"net/http"
-	"os"
 	"os/signal"
+	"sync"
 	"syscall"
-	"time"
 
-	"aggregator/internal/router"
+	"aggregator/internal/cmd"
 	"aggregator/pkg/config"
 	"aggregator/pkg/db"
 
@@ -36,30 +33,31 @@ func main() {
 	}
 	defer pool.Close()
 
-	engine := router.New(router.Deps{Pool: pool, JWTSecret: jwtSecret()})
+	// Redis опционален на старте: предупреждаем, но не падаем.
+	if rdb, err := db.NewClientRedis(ctx, *cfg); err != nil {
+		log.Printf("WARNING: redis unavailable: %v", err)
+	} else {
+		defer rdb.Close()
+		log.Println("redis connected")
+	}
 
-	srv := &http.Server{Addr: cfg.HTTPPort, Handler: engine}
-	go func() {
-		log.Printf("listening on %s", cfg.HTTPPort)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("http server: %v", err)
-		}
-	}()
+	var wg sync.WaitGroup
+	run := func(name string, fn func() error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := fn(); err != nil {
+				log.Printf("%s exited with error: %v", name, err)
+			}
+		}()
+	}
+
+	run("server", func() error { return cmd.RunServer(ctx, cfg, pool) })
+	run("aggregator", func() error { return cmd.RunAggregator(ctx, cfg, pool) })
+	run("bot", func() error { return cmd.RunBot(ctx, cfg) })
 
 	<-ctx.Done()
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("shutdown: %v", err)
-	}
-	log.Println("server stopped")
-}
-
-func jwtSecret() string {
-	if s := os.Getenv("JWT_SECRET"); s != "" {
-		return s
-	}
-	log.Println("WARNING: JWT_SECRET is not set, using insecure development secret")
-	return "dev-insecure-secret-change-me"
+	log.Println("shutdown signal received, stopping...")
+	wg.Wait()
+	log.Println("all components stopped")
 }
