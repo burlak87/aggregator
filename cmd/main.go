@@ -12,6 +12,7 @@ import (
 	"aggregator/pkg/db"
 
 	"github.com/joho/godotenv"
+	"github.com/redis/go-redis/v9"
 )
 
 func main() {
@@ -34,9 +35,12 @@ func main() {
 	defer pool.Close()
 
 	// Redis опционален на старте: предупреждаем, но не падаем.
-	if rdb, err := db.NewClientRedis(ctx, *cfg); err != nil {
+	// rdb используется агрегатором как мьютекс против параллельного парсинга.
+	var rdb *redis.Client
+	if client, err := db.NewClientRedis(ctx, *cfg); err != nil {
 		log.Printf("WARNING: redis unavailable: %v", err)
 	} else {
+		rdb = client
 		defer rdb.Close()
 		log.Println("redis connected")
 	}
@@ -53,7 +57,7 @@ func main() {
 	}
 
 	run("server", func() error { return cmd.RunServer(ctx, cfg, pool) })
-	run("aggregator", func() error { return cmd.RunAggregator(ctx, cfg, pool) })
+	run("aggregator", func() error { return cmd.RunAggregator(ctx, cfg, pool, rdb) })
 	run("bot", func() error { return cmd.RunBot(ctx, cfg) })
 
 	<-ctx.Done()
