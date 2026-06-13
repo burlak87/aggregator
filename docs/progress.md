@@ -262,3 +262,17 @@
 **Тесты:** `config.Load()` без ENV — дефолты без паники, DSN содержит `aggregator`, ParseInterval=6h; с TELEGRAM_BOT_TOKEN=test → cfg.TelegramBotToken=="test", PARSE_INTERVAL=1m → 1m; `go build ./...` без ошибок; unit-тесты PASS.
 **Коммиты:** «refactor: очистка config — только релевантные поля, DSN на aggregator (TASK-042)».
 **Что осталось / блокеры:** нет.
+
+### 2026-06-13 — TASK-044: [BUGFIX] Реализация пустых заглушек + сохранение в TimerService
+**Статус:** done
+**Что сделано:**
+- `internal/router/router.go` → `router.New(Deps)`: центральная сборка gin-движка (Logger/Recovery/CORS, /health, auth + vacancies + applications). `cmd/main.go` упрощён — делегирует роутинг сюда.
+- `internal/service/RestService.go`: сервисный слой REST-доступа к вакансиям через `VacancyAdminService` (List/GetByID, БД-бэкенд). `handler.VacancyHandler` теперь использует `*RestService` вместо прямого `*JobRepo`.
+- `VacancyAdminService` получил БД-методы List/GetByID (делегируют в JobRepo).
+- `internal/service/SenderService.go`: диспетчер уведомлений по каналам (Sender-интерфейс + лог-заглушка; SMTP/Telegram-транспорты — TASK-021/023).
+- `TimerService` переписан как структура с `*JobRepo`: `RunOnce` парсит источники, мёрджит детальную страницу и **сохраняет** вакансии через BatchInsert (раньше результат терялся: `_ = detailVacancy`). Источники и фабрика парсеров внедряемы → тестируемо.
+- `SorterService.go` удалён (сортировка живёт в VacancyQueryService).
+
+**Тесты:** live (compose app): сервер стартует, GET /health → 200, GET /api/vacancies → 200; auth/applications через router работают (register 201, без токена 401). Интеграционный тест `TimerService.RunOnce` с фейковым парсером — 2 вакансии сохранены в БД, зарплата распарсена. Unit: parseSalary, vacancyMapToJob. `go build`/`go vet`/весь набор — чисто.
+**Коммиты:** «feat: реализация заглушек (router, RestService, SenderService) и сохранение в TimerService (TASK-044)».
+**Что осталось / блокеры:** GET-эндпоинт вакансий доступен по `/api/vacancies` (не `/vacancies` — единый путь с TASK-010, без дублирования). ConfigParserService содержит плейсхолдер-источник; реальные SourceConfig с селекторами — TASK-049. Полноценная точка входа с горутинами (server+aggregator+bot) — TASK-045.
