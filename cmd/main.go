@@ -54,6 +54,8 @@ func main() {
 	jobRepo := repository.NewJobRepo(pool)
 	handler.NewVacancyHandler(jobRepo).RegisterRoutes(router)
 
+	handler.NewApplicationHandler(repository.NewApplicationRepo(pool), authService).RegisterRoutes(router)
+
 	srv := &http.Server{Addr: cfg.HTTPPort, Handler: router}
 	go func() {
 		log.Printf("listening on %s", cfg.HTTPPort)

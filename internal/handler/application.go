@@ -1,0 +1,142 @@
+package handler
+
+import (
+	"errors"
+	"net/http"
+
+	"aggregator/internal/models"
+	"aggregator/internal/repository"
+	"aggregator/internal/service"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// FreeActiveLimit — максимум активных откликов на Free-плане.
+const FreeActiveLimit = 5
+
+type ApplicationHandler struct {
+	repo *repository.ApplicationRepo
+	auth *service.AuthService
+}
+
+func NewApplicationHandler(repo *repository.ApplicationRepo, auth *service.AuthService) *ApplicationHandler {
+	return &ApplicationHandler{repo: repo, auth: auth}
+}
+
+func (h *ApplicationHandler) RegisterRoutes(r gin.IRouter) {
+	g := r.Group("/api/applications", RequireAuth(h.auth))
+	g.POST("", h.create)
+	g.GET("", h.list)
+	g.PATCH("/:id", h.updateStatus)
+	g.DELETE("/:id", h.delete)
+}
+
+type createApplicationRequest struct {
+	VacancyID string `json:"vacancy_id" binding:"required"`
+	Notes     string `json:"notes"`
+}
+
+func (h *ApplicationHandler) create(c *gin.Context) {
+	userID := c.GetString("user_id")
+
+	var req createApplicationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+		return
+	}
+	if !uuidRe.MatchString(req.VacancyID) {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "invalid vacancy_id"})
+		return
+	}
+
+	// Лимит Free-плана: не более 5 активных откликов.
+	active, err := h.repo.CountActiveByUser(c.Request.Context(), userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check limit"})
+		return
+	}
+	if active >= FreeActiveLimit {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "limit reached"})
+		return
+	}
+
+	app, err := h.repo.Create(c.Request.Context(), userID, req.VacancyID, req.Notes)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			c.JSON(http.StatusConflict, gin.H{"error": "vacancy already in tracker"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create application"})
+		return
+	}
+
+	c.JSON(http.StatusCreated, app)
+}
+
+func (h *ApplicationHandler) list(c *gin.Context) {
+	apps, err := h.repo.GetByUser(c.Request.Context(), c.GetString("user_id"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list applications"})
+		return
+	}
+	if apps == nil {
+		apps = []models.Application{}
+	}
+	c.JSON(http.StatusOK, gin.H{"data": apps})
+}
+
+type updateStatusRequest struct {
+	Status string `json:"status" binding:"required"`
+}
+
+var validStatuses = map[string]bool{
+	models.StatusSent: true, models.StatusViewed: true, models.StatusInterview: true,
+	models.StatusOffer: true, models.StatusRejected: true,
+}
+
+func (h *ApplicationHandler) updateStatus(c *gin.Context) {
+	var req updateStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+		return
+	}
+	if !validStatuses[req.Status] {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "invalid status"})
+		return
+	}
+	if !uuidRe.MatchString(c.Param("id")) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "application not found"})
+		return
+	}
+
+	found, err := h.repo.UpdateStatus(c.Request.Context(), c.GetString("user_id"), c.Param("id"), req.Status)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update status"})
+		return
+	}
+	if !found {
+		c.JSON(http.StatusNotFound, gin.H{"error": "application not found"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": req.Status})
+}
+
+func (h *ApplicationHandler) delete(c *gin.Context) {
+	if !uuidRe.MatchString(c.Param("id")) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "application not found"})
+		return
+	}
+
+	found, err := h.repo.Delete(c.Request.Context(), c.GetString("user_id"), c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete application"})
+		return
+	}
+	if !found {
+		c.JSON(http.StatusNotFound, gin.H{"error": "application not found"})
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

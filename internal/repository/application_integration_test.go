@@ -87,6 +87,45 @@ func TestApplicationCountActiveByUser(t *testing.T) {
 	}
 }
 
+func TestApplicationStatusHistory(t *testing.T) {
+	userID, vacancies := createTestUserAndVacancies(t, 1)
+	_, pool := newTestRepo(t)
+	repo := NewApplicationRepo(pool)
+	ctx := context.Background()
+
+	app, err := repo.Create(ctx, userID, vacancies[0], "")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	// после создания — одна запись истории: '' -> sent
+	hist, err := repo.GetHistory(ctx, app.ID)
+	if err != nil {
+		t.Fatalf("GetHistory: %v", err)
+	}
+	if len(hist) != 1 || hist[0].OldStatus != "" || hist[0].NewStatus != models.StatusSent {
+		t.Fatalf("initial history: %+v", hist)
+	}
+
+	// смена статуса добавляет запись sent -> interview
+	if _, err := repo.UpdateStatus(ctx, userID, app.ID, models.StatusInterview); err != nil {
+		t.Fatalf("UpdateStatus: %v", err)
+	}
+	hist, _ = repo.GetHistory(ctx, app.ID)
+	if len(hist) != 2 || hist[1].OldStatus != models.StatusSent || hist[1].NewStatus != models.StatusInterview {
+		t.Fatalf("history after update: %+v", hist)
+	}
+
+	// повторная установка того же статуса не дублирует историю
+	if _, err := repo.UpdateStatus(ctx, userID, app.ID, models.StatusInterview); err != nil {
+		t.Fatalf("UpdateStatus (same): %v", err)
+	}
+	hist, _ = repo.GetHistory(ctx, app.ID)
+	if len(hist) != 2 {
+		t.Errorf("повтор того же статуса не должен добавлять историю: %+v", hist)
+	}
+}
+
 func TestApplicationCascadeOnUserDelete(t *testing.T) {
 	userID, vacancies := createTestUserAndVacancies(t, 1)
 	_, pool := newTestRepo(t)
