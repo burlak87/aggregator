@@ -250,3 +250,15 @@
 **Тесты:** `go test ./internal/service/...` — все PASS, в т.ч. требуемые: TG-вакансия с упоминанием telegram → is_shadow=false; title='Работа' + русские скам-фразы → is_shadow=true; website с тем же текстом набирает больше очков, чем telegram.
 **Коммиты:** «fix: shadow checker — telegram/whatsapp штраф только для website, рус. паттерны (TASK-043)».
 **Что осталось / блокеры:** нет.
+
+### 2026-06-13 — TASK-042: [BUGFIX] Очистка pkg/config/config.go
+**Статус:** done
+**Что сделано:**
+- Удалены неиспользуемые поля прежнего проекта: KafkaConfig, FileConfig, CassandraHosts/Keyspace, GRPCPort, SSEPort (проверено grep — вне config.go не использовались).
+- Добавлены: TelegramBotToken, GeminiAPIKey, GroqAPIKey, ProxyURL, ParseInterval (time.Duration, default 6h, безопасный парсинг с fallback).
+- Дефолтный POSTGRES_DSN указывает на базу `aggregator` (было `chatdb`); все поля читаются из ENV.
+- `.env.example` дополнен новыми переменными.
+
+**Тесты:** `config.Load()` без ENV — дефолты без паники, DSN содержит `aggregator`, ParseInterval=6h; с TELEGRAM_BOT_TOKEN=test → cfg.TelegramBotToken=="test", PARSE_INTERVAL=1m → 1m; `go build ./...` без ошибок; unit-тесты PASS.
+**Коммиты:** «refactor: очистка config — только релевантные поля, DSN на aggregator (TASK-042)».
+**Что осталось / блокеры:** нет.
