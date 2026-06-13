@@ -203,3 +203,14 @@
 **Тесты:** `npm install` ок (esbuild postinstall одобрен); `npm run dev` — Vite на :5173, `/` и `/vacancies/test` отдают 200 (SPA fallback), без ошибок трансформации в логе; `npm run build` (vue-tsc + vite build) — type-check без ошибок, 97 модулей собраны. node_modules/dist/*.tsbuildinfo в .gitignore.
 **Коммиты:** «feat: инициализация фронтенда Vue 3 (Vite, Pinia, Router, Tailwind) (TASK-030)».
 **Что осталось / блокеры:** переключение тёмной темы проверено по логике (store + @custom-variant) — визуально подтверждается в браузере; полноценный список с фильтрами/сортировкой — TASK-031.
+
+### 2026-06-13 — TASK-031: Фронтенд — список вакансий с карточками и фильтрами
+**Статус:** done
+**Что сделано:**
+- `VacancyCard.vue`: title (ссылка на детальную), company, location, зарплатная вилка с валютой, до 3 skills (чипы), бейдж формата работы, источник, дата (ru-RU). Сетка адаптивная: 1 колонка на мобильном, 2 на ≥sm.
+- `VacanciesView.vue`: панель фильтров — рынок СНГ/Глобальный (toggle), стек (мультиселект-чипы из популярных), формат работы, уровень; сортировка по дате/зарплате/рангу; пагинация Назад/Вперёд по total/per_page (PER_PAGE=12); смена любого фильтра сбрасывает на стр.1. Layout `md:grid-cols-[220px_1fr]` (фильтры сбоку на десктопе, сверху на мобильном).
+- `vite.config.ts`: цель прокси через `VITE_API_TARGET` (дефолт :8080).
+
+**Тесты:** end-to-end через Vite-прокси на живом бэкенде (compose app): фильтр stack[]=golang&market=cis → 58, карточки со skills; sort_by=salary → убывание; detail через прокси → 200; SPA-маршруты /, /vacancies/:id, /tracker, /profile → 200; `npm run build` (type-check) — без ошибок.
+**Коммиты:** «feat: список вакансий с карточками, фильтрами и пагинацией (TASK-031)».
+**Что осталось / блокеры:** на этой машине :8080 занят другим проектом (krampus), aggregator-app слушает :8081 — в `web/.env.local` задан `VITE_API_TARGET=http://localhost:8081` (gitignored). Infinite scroll не делал (выбрал Prev/Next — допускается критериями).
