@@ -421,3 +421,15 @@
 **Тесты:** unit на фикстурах — habr (2 карточки, 3-я без заголовка пропущена, абсолютные URL, query срезан), geekjob (1 вакансия, карточка-статья пропущена), неизвестный источник → ошибка. Live: `--source=habr` → 25 вакансий, `--source=geekjob` → 40 (реальные title/company/url), `--source=getmatch` → 0 без ошибки. Источники в БД — website/cis/active.
 **Коммиты:** «feat: парсеры СНГ-источников Habr/Geekjob/Getmatch (TASK-029)».
 **Что осталось / блокеры:** getmatch требует JS-рендеринга — можно подключить FetchWithPlaywright (если доступны браузерные бинарники) или их API. rabota.ru/superjob/avito/zarplata — TASK-049.
+
+### 2026-06-14 — TASK-051: RSS-парсер вакансий
+**Статус:** done
+**Что сделано:**
+- `parser.ParseRSS` разбирает RSS 2.0 (`channel>item`) и Atom (`feed>entry`) по содержимому: title, link/href (rel=alternate), pubDate (RFC1123Z) / updated (RFC3339), description/summary; пустые записи пропускаются.
+- `FactoryService` возвращает `RSSParser` для platform='vacancy_rss' (RSSParser реализует service.Parser через VacancyMap). `FetchRSS → []repository.Job` для CLI и воркера.
+- AggregatorWorker диспетчеризует источники `type='rss'` (FetchRSS по source.URL). Миграция 000009 расширила CHECK sources.type значением 'rss'.
+- `cmd/parser --source=rss --feed=<url>`.
+
+**Тесты:** unit на фикстурах — RSS 2.0 (2 записи, пустой title пропущен, pubDate распарсен), Atom (1 запись, href из rel=alternate). FactoryService('vacancy_rss') → *parser.RSSParser. Live: remoteok.com/remote-dev-jobs.rss → 100 вакансий с датами сохранены. Полный `go test ./...` зелёный.
+**Коммиты:** «feat: RSS/Atom-парсер вакансий (TASK-051)».
+**Что осталось / блокеры:** нет.
