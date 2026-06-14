@@ -1,0 +1,106 @@
+package service
+
+import (
+	"bytes"
+	"fmt"
+	"html/template"
+	"net/smtp"
+	"strings"
+
+	"aggregator/pkg/config"
+)
+
+// SMTPSender отправляет письма через SMTP-сервер (реализует Sender).
+type SMTPSender struct {
+	cfg config.SMTPConfig
+}
+
+func NewSMTPSender(cfg config.SMTPConfig) *SMTPSender {
+	return &SMTPSender{cfg: cfg}
+}
+
+// Configured сообщает, заданы ли SMTP-настройки.
+func (s *SMTPSender) Configured() bool {
+	return s.cfg.Host != "" && s.cfg.From != ""
+}
+
+func (s *SMTPSender) Send(n Notification) error {
+	if !s.Configured() {
+		return fmt.Errorf("smtp is not configured")
+	}
+
+	msg := buildMIME(s.cfg.From, n.To, n.Subject, n.Body)
+	addr := s.cfg.Host + ":" + s.cfg.Port
+
+	var auth smtp.Auth
+	if s.cfg.User != "" {
+		auth = smtp.PlainAuth("", s.cfg.User, s.cfg.Password, s.cfg.Host)
+	}
+	return smtp.SendMail(addr, auth, s.cfg.From, []string{n.To}, []byte(msg))
+}
+
+// buildMIME собирает простое HTML-письмо (RFC 5322 + MIME).
+func buildMIME(from, to, subject, htmlBody string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "From: %s\r\n", from)
+	fmt.Fprintf(&b, "To: %s\r\n", to)
+	fmt.Fprintf(&b, "Subject: %s\r\n", subject)
+	b.WriteString("MIME-Version: 1.0\r\n")
+	b.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
+	b.WriteString("\r\n")
+	b.WriteString(htmlBody)
+	return b.String()
+}
+
+// --- шаблоны писем ---
+
+const (
+	NotifWeeklyVacancies = "weekly_vacancies"
+	NotifStatusChange    = "status_change"
+	NotifFollowUp        = "follow_up"
+)
+
+type VacancyBrief struct {
+	Title   string
+	Company string
+	URL     string
+}
+
+var (
+	tmplWeekly = template.Must(template.New("weekly").Parse(`
+<h2>Новые вакансии для вас</h2>
+<p>Подборка свежих вакансий по вашим фильтрам:</p>
+<ul>
+{{range .Vacancies}}<li><a href="{{.URL}}">{{.Title}}</a> — {{.Company}}</li>{{end}}
+</ul>
+<p><a href="{{.AppURL}}">Все вакансии</a></p>`))
+
+	tmplStatus = template.Must(template.New("status").Parse(`
+<h2>Статус отклика изменён</h2>
+<p>Вакансия «{{.Title}}» ({{.Company}}) — новый статус: <b>{{.Status}}</b>.</p>`))
+
+	tmplFollowUp = template.Must(template.New("followup").Parse(`
+<h2>Напоминание о follow-up</h2>
+<p>Вы откликнулись на «{{.Title}}» ({{.Company}}) {{.DaysAgo}} дн. назад. Возможно, стоит написать работодателю.</p>`))
+)
+
+// RenderWeeklyVacancies формирует письмо со свежими вакансиями.
+func RenderWeeklyVacancies(vacancies []VacancyBrief, appURL string) (subject, body string, err error) {
+	var buf bytes.Buffer
+	err = tmplWeekly.Execute(&buf, map[string]any{"Vacancies": vacancies, "AppURL": appURL})
+	return "Новые вакансии на этой неделе", buf.String(), err
+}
+
+// RenderStatusChange формирует письмо о смене статуса отклика.
+func RenderStatusChange(title, company, status string) (subject, body string, err error) {
+	var buf bytes.Buffer
+	err = tmplStatus.Execute(&buf, map[string]any{"Title": title, "Company": company, "Status": status})
+	return "Статус вашего отклика изменён", buf.String(), err
+}
+
+// RenderFollowUp формирует письмо-напоминание о follow-up.
+func RenderFollowUp(title, company string, daysAgo int) (subject, body string, err error) {
+	var buf bytes.Buffer
+	err = tmplFollowUp.Execute(&buf, map[string]any{"Title": title, "Company": company, "DaysAgo": daysAgo})
+	return "Напоминание о follow-up", buf.String(), err
+}

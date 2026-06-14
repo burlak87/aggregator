@@ -53,6 +53,8 @@ func New(d Deps) *gin.Engine {
 
 	handler.NewAnalyticsHandler(repository.NewAnalyticsRepo(d.Pool), d.Redis, authService, subRepo).RegisterRoutes(engine)
 
+	handler.NewUserHandler(repository.NewUserRepo(d.Pool), authService).RegisterRoutes(engine)
+
 	return engine
 }
 

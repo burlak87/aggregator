@@ -20,6 +20,9 @@ type Config struct {
 	GroqAPIKey   string
 	ProxyURL     string
 
+	// SMTP для email-уведомлений
+	SMTP SMTPConfig
+
 	// Интервал фонового парсинга
 	ParseInterval time.Duration
 
@@ -34,6 +37,14 @@ type RedisConfig struct {
 	DB       int
 }
 
+type SMTPConfig struct {
+	Host     string
+	Port     string
+	User     string
+	Password string
+	From     string
+}
+
 func Load() (*Config, error) {
 	cfg := &Config{
 		Env:              getEnv("ENV", "development"),
@@ -44,6 +55,13 @@ func Load() (*Config, error) {
 		GroqAPIKey:       getEnv("GROQ_API_KEY", ""),
 		ProxyURL:         getEnv("PROXY_URL", ""),
 		ParseInterval:    parseDuration(getEnv("PARSE_INTERVAL", "6h"), 6*time.Hour),
+		SMTP: SMTPConfig{
+			Host:     getEnv("SMTP_HOST", ""),
+			Port:     getEnv("SMTP_PORT", "587"),
+			User:     getEnv("SMTP_USER", ""),
+			Password: getEnv("SMTP_PASSWORD", ""),
+			From:     getEnv("SMTP_FROM", ""),
+		},
 	}
 
 	cfg.Redis.Addr = getEnv("REDIS_ADDR", "localhost:6379")

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -60,6 +61,64 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*models.User, 
 	}
 	defer rows.Close()
 	return scanUser(rows)
+}
+
+// NotificationSettings — настройки подписок пользователя на email-уведомления.
+type NotificationSettings struct {
+	WeeklyVacancies bool `json:"weekly_vacancies"`
+	StatusChange    bool `json:"status_change"`
+	FollowUp        bool `json:"follow_up"`
+}
+
+func (r *UserRepo) GetNotificationSettings(ctx context.Context, userID string) (NotificationSettings, error) {
+	var raw []byte
+	err := r.client.QueryRow(ctx, `SELECT notification_settings FROM users WHERE id = $1::uuid`, userID).Scan(&raw)
+	if err != nil {
+		return NotificationSettings{}, err
+	}
+	s := NotificationSettings{WeeklyVacancies: true, StatusChange: true, FollowUp: true}
+	_ = json.Unmarshal(raw, &s)
+	return s, nil
+}
+
+// WeeklySubscriber — получатель еженедельной рассылки.
+type WeeklySubscriber struct {
+	ID    string
+	Email string
+}
+
+// ListWeeklySubscribers возвращает пользователей с email и включённой
+// подпиской weekly_vacancies.
+func (r *UserRepo) ListWeeklySubscribers(ctx context.Context) ([]WeeklySubscriber, error) {
+	rows, err := r.client.Query(ctx, `
+		SELECT id, email FROM users
+		WHERE email IS NOT NULL AND email <> ''
+		  AND COALESCE((notification_settings->>'weekly_vacancies')::boolean, true) = true`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var subs []WeeklySubscriber
+	for rows.Next() {
+		var s WeeklySubscriber
+		if err := rows.Scan(&s.ID, &s.Email); err != nil {
+			return nil, err
+		}
+		subs = append(subs, s)
+	}
+	return subs, rows.Err()
+}
+
+// UpdateNotificationSettings перезаписывает настройки уведомлений.
+func (r *UserRepo) UpdateNotificationSettings(ctx context.Context, userID string, s NotificationSettings) error {
+	payload, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	_, err = r.client.Exec(ctx, `
+		UPDATE users SET notification_settings = $1::jsonb WHERE id = $2::uuid`, payload, userID)
+	return err
 }
 
 func (r *UserRepo) GetByID(ctx context.Context, id string) (*models.User, error) {
