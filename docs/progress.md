@@ -473,3 +473,15 @@
 **Тесты:** unit — рендер карточки (title/company/location/зарплата, лимит навыков, кнопка «Открыть»), salaryLine. Live: токен валиден (`getMe` → @vacancies_aggregator_bot), compose-app поднимает бота — в логах `telegram bot: started`, без ошибок getUpdates/conflict. Полный `go test ./...` зелёный.
 **Что нужно от пользователя:** интерактивная проверка — написать боту **@vacancies_aggregator_bot**: `/start`, `/search golang` (придут карточки с кнопкой «Открыть»). Токен уже в `.env` (бот запущен в контейнере).
 **Что осталось / блокеры:** уведомления о новых вакансиях (TASK-023) — следующий шаг; полноценное управление /settings и persist выбранных /filter — можно расширить.
+
+### 2026-06-14 — TASK-024: Единый AI-клиент (Gemini Flash / Groq)
+**Статус:** done
+**Что сделано:**
+- `provider.AIClient`: общий `Generate(system, user)`; провайдеры по приоритету (Gemini → Groq) с автоматическим fallback при ошибке любого из них.
+- `GeminiClient` (gemini-2.5-flash) и `GroqClient` (llama-3.3-70b-versatile) на едином `http.Client` с поддержкой HTTP-прокси из `PROXY_URL`.
+- Логирование каждого запроса: провайдер, длительность, статус (ok|error).
+- `cmd/tools/ai-test` — проверочный CLI.
+
+**Тесты:** unit — fallback (первый падает → второй отвечает), порядок провайдеров, все упали → ошибка, без ключей → ошибка. Live (ключ Groq пользователя): запрос отработал за ~350мс, лог `provider=groq status=ok`; **fallback вживую** — с невалидным GEMINI_API_KEY Gemini вернул 400, клиент переключился на Groq (ok). `go test ./...`/vet — зелёные.
+**Примечание:** у пользователя Gemini недоступен по региону и нет прокси, поэтому live-ответ именно от Gemini не проверялся; код Gemini готов и включается при наличии ключа/прокси. Groq — основной рабочий провайдер.
+**Коммиты:** «feat: единый AI-клиент Gemini Flash / Groq с fallback и прокси (TASK-024)».

@@ -537,7 +537,7 @@
         "Ожидаемый результат: AI-клиент работает через прокси, fallback активен"
       ],
       "dependencies": ["TASK-004"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-025",
