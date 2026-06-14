@@ -22,6 +22,7 @@ func main() {
 	details := flag.Bool("details", false, "дозаполнить description/requirements/skills для вакансий без описания")
 	detailURL := flag.String("url", "", "обработать детальную страницу одной вакансии по URL")
 	channel := flag.String("channel", "", "Telegram-канал (для --source=telegram); если пусто — все активные telegram-источники")
+	feed := flag.String("feed", "", "URL RSS/Atom-ленты (для --source=rss)")
 	flag.Parse()
 
 	if err := godotenv.Load(); err != nil {
@@ -63,9 +64,34 @@ func main() {
 		runTelegram(ctx, jobRepo, sourceRepo, *channel)
 	case "habr", "geekjob", "getmatch":
 		runCard(ctx, jobRepo, sourceRepo, *source, *stack)
+	case "rss":
+		runRSS(ctx, jobRepo, sourceRepo, *feed)
 	default:
 		log.Fatalf("unknown source: %s", *source)
 	}
+}
+
+// runRSS парсит RSS/Atom-ленту по URL (флаг --url).
+func runRSS(ctx context.Context, jobRepo *repository.JobRepo, sourceRepo *repository.SourceRepo, feedURL string) {
+	if feedURL == "" {
+		log.Fatal("укажите ленту через --url=<rss feed>")
+	}
+	name := "rss:" + feedURL
+	if _, err := sourceRepo.Ensure(ctx, name, feedURL, "rss", "global"); err != nil {
+		log.Fatalf("ensure rss source: %v", err)
+	}
+
+	jobs, err := parser.FetchRSS(feedURL, name)
+	if err != nil {
+		log.Fatalf("parse rss: %v", err)
+	}
+	if err := jobRepo.BatchInsert(ctx, jobs); err != nil {
+		log.Fatalf("save vacancies: %v", err)
+	}
+	if src, err := sourceRepo.GetByName(ctx, name); err == nil && src != nil {
+		_ = sourceRepo.UpdateLastParsedAt(ctx, src.ID, time.Now())
+	}
+	log.Printf("done: %d vacancies parsed and saved (duplicates skipped)", len(jobs))
 }
 
 // runCard парсит СНГ-источник по CSS-конфигу (habr/geekjob/getmatch).

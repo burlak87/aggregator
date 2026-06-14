@@ -111,6 +111,10 @@ func (w *AggregatorWorker) parseSource(ctx context.Context, s models.Source) ([]
 		return w.TGParse(s.Name)
 	}
 
+	if s.Type == "rss" {
+		return parser.FetchRSS(s.URL, s.Name)
+	}
+
 	if s.Name == w.HHSourceName {
 		var all []repository.Job
 		for _, stack := range w.stacks {

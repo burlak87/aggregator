@@ -6,7 +6,7 @@ import (
 )
 
 type Parser interface {
-	Parse(source models.SourceConfig) (*models.Vacancy, error)
+	Parse(source models.SourceConfig) ([]models.VacancyMap, error)
 }
 
 func FactoryService(source models.SourceConfig) Parser {
@@ -17,8 +17,8 @@ func FactoryService(source models.SourceConfig) Parser {
 		return parser.NewTelegramWebScraping(source)
 	case "web_scraping":
 		return parser.NewWebScrapingParser(source)
-	// case "vacancy_api":
-	// 	return NewRSSParser(source)
+	case "vacancy_rss":
+		return parser.NewRSSParser(source)
 	default:
 		return nil
 	}
