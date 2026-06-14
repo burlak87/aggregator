@@ -802,7 +802,7 @@
         "Ожидаемый результат: аналитика отображается для Premium, paywall для Free"
       ],
       "dependencies": ["TASK-028", "TASK-030"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-037",
