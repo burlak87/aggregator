@@ -13,6 +13,7 @@ const theme = useThemeStore()
         <div class="flex gap-3 text-sm">
           <RouterLink to="/" class="hover:underline">Вакансии</RouterLink>
           <RouterLink to="/tracker" class="hover:underline">Трекер</RouterLink>
+          <RouterLink to="/analytics" class="hover:underline">Аналитика</RouterLink>
           <RouterLink to="/profile" class="hover:underline">Профиль</RouterLink>
         </div>
         <button

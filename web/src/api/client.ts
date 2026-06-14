@@ -120,3 +120,26 @@ export async function updateApplicationStatus(id: string, status: ApplicationSta
 export async function deleteApplication(id: string): Promise<void> {
   await api.delete(`/api/applications/${id}`)
 }
+
+export interface SalaryStats {
+  avg_salary: number
+  min_salary: number
+  max_salary: number
+  sample_count: number
+}
+
+export interface SkillTrend {
+  skill: string
+  count: number
+  trend: 'up' | 'down' | 'flat'
+}
+
+export async function fetchSalaries(stack: string, market: string): Promise<SalaryStats> {
+  const { data } = await api.get<SalaryStats>('/api/analytics/salaries', { params: { stack, market } })
+  return data
+}
+
+export async function fetchTrends(period: string): Promise<SkillTrend[]> {
+  const { data } = await api.get<SkillTrend[]>('/api/analytics/trends', { params: { period } })
+  return data
+}

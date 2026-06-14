@@ -19,6 +19,11 @@ const router = createRouter({
       component: () => import('@/views/TrackerView.vue'),
     },
     {
+      path: '/analytics',
+      name: 'analytics',
+      component: () => import('@/views/AnalyticsView.vue'),
+    },
+    {
       path: '/profile',
       name: 'profile',
       component: () => import('@/views/ProfileView.vue'),
