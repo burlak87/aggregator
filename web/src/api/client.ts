@@ -121,6 +121,21 @@ export async function deleteApplication(id: string): Promise<void> {
   await api.delete(`/api/applications/${id}`)
 }
 
+export interface AuthTokens {
+  access_token: string
+  refresh_token: string
+}
+
+export async function login(email: string, password: string): Promise<AuthTokens> {
+  const { data } = await api.post<AuthTokens>('/api/auth/login', { email, password })
+  return data
+}
+
+export async function register(email: string, password: string, name: string): Promise<AuthTokens> {
+  const { data } = await api.post<AuthTokens>('/api/auth/register', { email, password, name })
+  return data
+}
+
 export interface SalaryStats {
   avg_salary: number
   min_salary: number

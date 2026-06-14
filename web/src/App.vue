@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
+import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { useThemeStore } from './stores/theme'
+import { useAuthStore } from './stores/auth'
 
 const theme = useThemeStore()
+const auth = useAuthStore()
+const router = useRouter()
+
+function logout() {
+  auth.logout()
+  router.push('/login')
+}
 </script>
 
 <template>
@@ -16,13 +24,17 @@ const theme = useThemeStore()
           <RouterLink to="/analytics" class="hover:underline">Аналитика</RouterLink>
           <RouterLink to="/profile" class="hover:underline">Профиль</RouterLink>
         </div>
-        <button
-          class="ml-auto rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm"
-          aria-label="Переключить тему"
-          @click="theme.toggle()"
-        >
-          {{ theme.theme === 'dark' ? '☀️ Светлая' : '🌙 Тёмная' }}
-        </button>
+        <div class="ml-auto flex items-center gap-3">
+          <RouterLink v-if="!auth.isAuthenticated" to="/login" class="text-sm hover:underline">Войти</RouterLink>
+          <button v-else class="text-sm hover:underline" @click="logout">Выйти</button>
+          <button
+            class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm"
+            aria-label="Переключить тему"
+            @click="theme.toggle()"
+          >
+            {{ theme.theme === 'dark' ? '☀️ Светлая' : '🌙 Тёмная' }}
+          </button>
+        </div>
       </nav>
     </header>
 
