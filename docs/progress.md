@@ -518,3 +518,13 @@
 
 **Тесты:** unit — сборка промптов (resumeSummary/vacancySummary), not-configured. Live (Groq-ключ пользователя): Premium formal → письмо 1600 символов по реальной вакансии (Golang-разработчик), brief → 627 (короче); Free → 403.
 **Коммиты:** «feat: AI-генератор сопроводительных писем (Premium) (TASK-026)».
+
+### 2026-06-15 — TASK-050: AI follow-up и автоответы (Premium)
+**Статус:** done
+**Что сделано:**
+- `POST /api/ai/follow-up {application_id}` — письмо по данным отклика (компания, должность, дней с подачи через ApplicationRepo.GetByIDWithVacancy) → `AIFeatures.FollowUp`.
+- `POST /api/ai/auto-reply {message_text}` — ответ на письмо работодателя → `AIFeatures.AutoReply`.
+- Оба под `RequireAuth + CheckPremium`.
+
+**Тесты:** live (Groq): follow-up → письмо 610 символов по реальному отклику; auto-reply → 296 символов; Free → 403.
+**Коммиты:** «feat: AI follow-up письма и автоответы работодателям (Premium) (TASK-050)».

@@ -1143,7 +1143,7 @@
         "Ожидаемый результат: follow-up и auto-reply генерируются для Premium"
       ],
       "dependencies": ["TASK-024", "TASK-017", "TASK-020"],
-      "status": "pending"
+      "status": "done"
     },
 
     {
