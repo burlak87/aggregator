@@ -508,3 +508,13 @@
 **Тесты:** `npm run build` (vue-tsc) — без ошибок; dev-сервер: /login, /register, /auth/callback → 200; register (201) и login (возвращает токены) через прокси работают.
 **Что нужно от пользователя:** интерактивно — открыть `http://localhost:5173/login`, войти email+паролем или нажать «Войти через Google» (полный OAuth-флоу в браузере).
 **Коммиты:** «feat: страницы авторизации (вход, регистрация, OAuth-кнопки) (TASK-033)».
+
+### 2026-06-15 — TASK-026: AI-генератор сопроводительных писем (Premium)
+**Статус:** done
+**Что сделано:**
+- `service.AIFeatures` поверх единого AI-клиента: `CoverLetter(resume, vacancy, style)` со стилями formal|friendly|brief; промпт из навыков резюме + заголовка/компании/навыков/описания вакансии. (Заодно реализованы AdaptResume, FollowUp, AutoReply для TASK-025/050.)
+- `POST /api/ai/cover-letter` под `RequireAuth + CheckPremium`; Free → 403, нет вакансии → 404, AI не настроен → 503.
+- AI-клиент собирается в router из конфига (Groq/Gemini/Proxy).
+
+**Тесты:** unit — сборка промптов (resumeSummary/vacancySummary), not-configured. Live (Groq-ключ пользователя): Premium formal → письмо 1600 символов по реальной вакансии (Golang-разработчик), brief → 627 (короче); Free → 403.
+**Коммиты:** «feat: AI-генератор сопроводительных писем (Premium) (TASK-026)».
