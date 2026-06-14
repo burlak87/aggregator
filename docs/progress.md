@@ -496,3 +496,15 @@
 **Тесты:** интеграция — LoginOAuth создаёт пользователя (auth_provider=google, avatar заполнен), повторный вход с тем же email (другой провайдер) объединяет без дубля, id не меняется. Live (Google-креды пользователя): `GET /api/auth/google/redirect` → 302 на accounts.google.com с client_id/redirect_uri/scope=openid email profile/state; контейнер обрабатывает; github без кредов → 503.
 **Что нужно от пользователя:** интерактивная проверка полного флоу в браузере — открыть `http://localhost:8081/api/auth/google/redirect`, войти Google-аккаунтом → callback создаст аккаунт и редиректнет с токенами. GitHub-креды появятся после деплоя (нужен публичный URL) — код готов, включится при наличии GITHUB_CLIENT_ID/SECRET.
 **Коммиты:** «feat: OAuth 2.0 вход через Google и GitHub (TASK-014)».
+
+### 2026-06-14 — TASK-033: Frontend — страницы авторизации
+**Статус:** done
+**Что сделано:**
+- `LoginView` (/login): форма email+пароль с inline-валидацией (неверный email, 401 → «неверный email или пароль»); кнопки «Войти через Google/GitHub» (redirect на `/api/auth/<provider>/redirect` через прокси) и «Войти через Telegram» (ссылка на бота).
+- `RegisterView` (/register): имя+email+пароль (min 8, 409 → «email уже зарегистрирован»).
+- `OAuthCallbackView` (/auth/callback): читает `access_token`/`refresh_token` из URL-фрагмента после OAuth-редиректа бэкенда, сохраняет в auth-store, редиректит на `/`.
+- Редирект после входа на `?redirect=`; токен в localStorage (сессия сохраняется); навигация Войти/Выйти по состоянию авторизации. api-методы login/register.
+
+**Тесты:** `npm run build` (vue-tsc) — без ошибок; dev-сервер: /login, /register, /auth/callback → 200; register (201) и login (возвращает токены) через прокси работают.
+**Что нужно от пользователя:** интерактивно — открыть `http://localhost:5173/login`, войти email+паролем или нажать «Войти через Google» (полный OAuth-флоу в браузере).
+**Коммиты:** «feat: страницы авторизации (вход, регистрация, OAuth-кнопки) (TASK-033)».
