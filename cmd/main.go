@@ -58,7 +58,7 @@ func main() {
 
 	run("server", func() error { return cmd.RunServer(ctx, cfg, pool, rdb) })
 	run("aggregator", func() error { return cmd.RunAggregator(ctx, cfg, pool, rdb) })
-	run("bot", func() error { return cmd.RunBot(ctx, cfg) })
+	run("bot", func() error { return cmd.RunBot(ctx, cfg, pool) })
 
 	<-ctx.Done()
 	log.Println("shutdown signal received, stopping...")
