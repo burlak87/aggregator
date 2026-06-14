@@ -23,6 +23,7 @@ func RunServer(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, rdb 
 		Redis:     rdb,
 		JWTSecret: jwtSecret(),
 		BotToken:  cfg.TelegramBotToken,
+		Config:    cfg,
 	})
 
 	srv := &http.Server{Addr: cfg.HTTPPort, Handler: engine}

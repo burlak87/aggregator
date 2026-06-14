@@ -63,6 +63,26 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*models.User, 
 	return scanUser(rows)
 }
 
+// UpsertOAuthUser создаёт пользователя по OAuth-профилю или связывает с
+// существующим по email (объединение аккаунтов). Возвращает id.
+func (r *UserRepo) UpsertOAuthUser(ctx context.Context, email, name, avatar, provider string) (string, error) {
+	if email == "" {
+		return "", fmt.Errorf("oauth profile has no email")
+	}
+	var id string
+	err := r.client.QueryRow(ctx, `
+		INSERT INTO users (email, name, avatar, auth_provider)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (email) DO UPDATE
+			SET avatar = COALESCE(NULLIF(EXCLUDED.avatar, ''), users.avatar),
+			    name   = COALESCE(NULLIF(users.name, ''), EXCLUDED.name)
+		RETURNING id`, email, name, avatar, provider).Scan(&id)
+	if err != nil {
+		return "", fmt.Errorf("upsert oauth user: %w", err)
+	}
+	return id, nil
+}
+
 // NotificationSettings — настройки подписок пользователя на email-уведомления.
 type NotificationSettings struct {
 	WeeklyVacancies bool `json:"weekly_vacancies"`

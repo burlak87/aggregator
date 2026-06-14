@@ -8,6 +8,7 @@ import (
 	"aggregator/internal/handler"
 	"aggregator/internal/repository"
 	"aggregator/internal/service"
+	"aggregator/pkg/config"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -21,6 +22,7 @@ type Deps struct {
 	Redis     *redis.Client
 	JWTSecret string
 	BotToken  string
+	Config    *config.Config
 }
 
 // New собирает gin-движок: middleware (Logger, Recovery, CORS), health-check
@@ -35,6 +37,10 @@ func New(d Deps) *gin.Engine {
 
 	authService := service.NewAuthService(repository.NewUserRepo(d.Pool), d.JWTSecret, d.BotToken)
 	handler.NewAuthHandler(authService).RegisterRoutes(engine)
+
+	if d.Config != nil {
+		handler.NewOAuthHandler(authService, d.Config).RegisterRoutes(engine)
+	}
 
 	subRepo := repository.NewSubscriptionRepo(d.Pool)
 

@@ -23,6 +23,14 @@ type Config struct {
 	// SMTP для email-уведомлений
 	SMTP SMTPConfig
 
+	// OAuth
+	GoogleClientID     string
+	GoogleClientSecret string
+	GitHubClientID     string
+	GitHubClientSecret string
+	OAuthRedirectBase  string // базовый URL для callback (http://localhost:8081)
+	FrontendURL        string // куда редиректить с токенами после OAuth
+
 	// Интервал фонового парсинга
 	ParseInterval time.Duration
 
@@ -62,6 +70,12 @@ func Load() (*Config, error) {
 			Password: getEnv("SMTP_PASSWORD", ""),
 			From:     getEnv("SMTP_FROM", ""),
 		},
+		GoogleClientID:     getEnv("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret: getEnv("GOOGLE_CLIENT_SECRET", ""),
+		GitHubClientID:     getEnv("GITHUB_CLIENT_ID", ""),
+		GitHubClientSecret: getEnv("GITHUB_CLIENT_SECRET", ""),
+		OAuthRedirectBase:  getEnv("OAUTH_REDIRECT_BASE", "http://localhost:8081"),
+		FrontendURL:        getEnv("FRONTEND_URL", "http://localhost:5173"),
 	}
 
 	cfg.Redis.Addr = getEnv("REDIS_ADDR", "localhost:6379")

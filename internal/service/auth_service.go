@@ -88,6 +88,26 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*Token
 	return s.issueTokens(user.ID)
 }
 
+// OAuthProfile — профиль пользователя, полученный от OAuth-провайдера.
+type OAuthProfile struct {
+	Email    string
+	Name     string
+	Avatar   string
+	Provider string // google | github
+}
+
+// LoginOAuth создаёт/связывает аккаунт по OAuth-профилю и выдаёт токены.
+func (s *AuthService) LoginOAuth(ctx context.Context, p OAuthProfile) (*TokenPair, error) {
+	if p.Email == "" {
+		return nil, fmt.Errorf("oauth: empty email")
+	}
+	id, err := s.users.UpsertOAuthUser(ctx, p.Email, p.Name, p.Avatar, p.Provider)
+	if err != nil {
+		return nil, err
+	}
+	return s.issueTokens(id)
+}
+
 // LoginTelegram верифицирует подпись данных Telegram Login Widget и
 // создаёт/привязывает аккаунт по telegram_id, возвращая пару токенов.
 func (s *AuthService) LoginTelegram(ctx context.Context, data TelegramAuthData) (*TokenPair, error) {
