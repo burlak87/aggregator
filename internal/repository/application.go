@@ -78,6 +78,30 @@ type ApplicationView struct {
 	VacancyURL     string `json:"vacancy_url"`
 }
 
+// GetByIDWithVacancy возвращает один отклик пользователя с данными вакансии.
+func (r *ApplicationRepo) GetByIDWithVacancy(ctx context.Context, userID, id string) (*ApplicationView, error) {
+	rows, err := r.client.Query(ctx, `
+		SELECT a.id, a.user_id, a.vacancy_id, a.status, a.rank, a.notes, a.applied_at, a.updated_at,
+		       v.title, v.company, v.url
+		FROM applications a
+		JOIN vacancies v ON v.id = a.vacancy_id
+		WHERE a.id = $1::uuid AND a.user_id = $2::uuid`, id, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
+		return nil, rows.Err() // not found
+	}
+	var v ApplicationView
+	if err := rows.Scan(&v.ID, &v.UserID, &v.VacancyID, &v.Status, &v.Rank, &v.Notes, &v.AppliedAt, &v.UpdatedAt,
+		&v.VacancyTitle, &v.VacancyCompany, &v.VacancyURL); err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
 // ListByUserWithVacancy возвращает отклики пользователя вместе с названием,
 // компанией и ссылкой вакансии (JOIN vacancies).
 func (r *ApplicationRepo) ListByUserWithVacancy(ctx context.Context, userID string) ([]ApplicationView, error) {

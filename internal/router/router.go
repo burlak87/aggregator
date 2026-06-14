@@ -69,7 +69,7 @@ func New(d Deps) *gin.Engine {
 			ProxyURL:     d.Config.ProxyURL,
 		})
 		aiFeatures := service.NewAIFeatures(aiClient)
-		handler.NewAIHandler(aiFeatures, jobRepo, resumeRepo, authService, subRepo).RegisterRoutes(engine)
+		handler.NewAIHandler(aiFeatures, jobRepo, resumeRepo, repository.NewApplicationRepo(d.Pool), authService, subRepo).RegisterRoutes(engine)
 	}
 
 	return engine
