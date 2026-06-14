@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"aggregator/internal/handler"
+	"aggregator/internal/provider"
 	"aggregator/internal/repository"
 	"aggregator/internal/service"
 	"aggregator/pkg/config"
@@ -60,6 +61,16 @@ func New(d Deps) *gin.Engine {
 	handler.NewAnalyticsHandler(repository.NewAnalyticsRepo(d.Pool), d.Redis, authService, subRepo).RegisterRoutes(engine)
 
 	handler.NewUserHandler(repository.NewUserRepo(d.Pool), authService).RegisterRoutes(engine)
+
+	if d.Config != nil {
+		aiClient := provider.NewAIClient(provider.AIConfig{
+			GeminiAPIKey: d.Config.GeminiAPIKey,
+			GroqAPIKey:   d.Config.GroqAPIKey,
+			ProxyURL:     d.Config.ProxyURL,
+		})
+		aiFeatures := service.NewAIFeatures(aiClient)
+		handler.NewAIHandler(aiFeatures, jobRepo, resumeRepo, authService, subRepo).RegisterRoutes(engine)
+	}
 
 	return engine
 }
