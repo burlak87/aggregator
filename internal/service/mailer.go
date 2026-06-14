@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"mime"
+	"net/mail"
 	"net/smtp"
 	"strings"
 
@@ -29,22 +31,29 @@ func (s *SMTPSender) Send(n Notification) error {
 		return fmt.Errorf("smtp is not configured")
 	}
 
-	msg := buildMIME(s.cfg.From, n.To, n.Subject, n.Body)
+	// Конверт (MAIL FROM) — только чистый адрес, без display-name.
+	fromAddr, err := mail.ParseAddress(s.cfg.From)
+	if err != nil {
+		fromAddr = &mail.Address{Address: s.cfg.From}
+	}
+
+	msg := buildMIME(fromAddr, n.To, n.Subject, n.Body)
 	addr := s.cfg.Host + ":" + s.cfg.Port
 
 	var auth smtp.Auth
 	if s.cfg.User != "" {
 		auth = smtp.PlainAuth("", s.cfg.User, s.cfg.Password, s.cfg.Host)
 	}
-	return smtp.SendMail(addr, auth, s.cfg.From, []string{n.To}, []byte(msg))
+	return smtp.SendMail(addr, auth, fromAddr.Address, []string{n.To}, []byte(msg))
 }
 
-// buildMIME собирает простое HTML-письмо (RFC 5322 + MIME).
-func buildMIME(from, to, subject, htmlBody string) string {
+// buildMIME собирает HTML-письмо (RFC 5322 + MIME). Заголовки From/Subject
+// корректно кодируются (RFC 2047) — допускают кириллицу/display-name.
+func buildMIME(from *mail.Address, to, subject, htmlBody string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "From: %s\r\n", from)
+	fmt.Fprintf(&b, "From: %s\r\n", from.String())
 	fmt.Fprintf(&b, "To: %s\r\n", to)
-	fmt.Fprintf(&b, "Subject: %s\r\n", subject)
+	fmt.Fprintf(&b, "Subject: %s\r\n", mime.QEncoding.Encode("UTF-8", subject))
 	b.WriteString("MIME-Version: 1.0\r\n")
 	b.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
 	b.WriteString("\r\n")
