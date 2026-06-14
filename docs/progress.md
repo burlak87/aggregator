@@ -449,3 +449,16 @@
 **Статус:** pending (требует внешней инфраструктуры)
 **Оценка парсибельности:** zarplata.ru — статически парсится (тот же движок hh, идентичные data-qa: vacancy-serp__vacancy / serp-item__title), можно переиспользовать ParseHHSearchPage. rabota.ru — Nuxt SSR, данные карточек в JSON/глубоком DOM (хрупко). superjob.ru — выдача рендерится на клиенте/анти-бот (0 карточек в статике). avito.ru/rabota — жёсткий анти-бот (Cloudflare). Надёжное выполнение для superjob/avito требует headless-браузера (Playwright) и ротации платных прокси — инфраструктура из Milestone 5 PRD, недоступная/ненадёжная в текущем окружении. Поэтому отнесена к задачам с внешними зависимостями.
 **Что осталось:** при наличии Playwright + прокси — добавить CardConfig/конфиги для всех 4 (zarplata можно сразу через hh-движок).
+
+### 2026-06-14 — TASK-021: Email-уведомления через SMTP
+**Статус:** done
+**Что сделано:**
+- `SMTPSender` (реализует service.Sender) — отправка через net/smtp (STARTTLS на 587) по `SMTP_HOST/PORT/USER/PASSWORD/FROM`; HTML-шаблоны: новые вакансии (weekly), смена статуса, follow-up.
+- `MailQueue` — асинхронная отправка через Redis-список (LPUSH/BRPOP с таймаутом для graceful stop); при отсутствии Redis — синхронный fallback.
+- Миграция 000010: `users.notification_settings` jsonb (weekly_vacancies/status_change/follow_up, default true). `UserRepo`: GetNotificationSettings, UpdateNotificationSettings, ListWeeklySubscribers.
+- `GET/PATCH /api/users/me/notifications` (частичное обновление — отписка по каждому типу). `WeeklyDigest.Run` ставит подборку в очередь только подписчикам.
+- `cmd/worker/mailer`: `--test` (тестовое письмо), `--weekly` (поставить подборку), без флагов — воркер очереди.
+
+**Тесты:** unit — рендер 3 шаблонов, SMTP-not-configured → ошибка; интеграция — очередь (3 письма поставлены и обработаны фейк-sender'ом), weekly-рассылка исключает отписавшегося. Live: GET/PATCH /api/users/me/notifications — weekly_vacancies=false сохраняется в БД. Полный `go test ./...` зелёный.
+**Что нужно от пользователя:** SMTP-креды для реальной отправки (шаги 1–2 «получи тестовое письмо»). Gmail: 2FA → пароль приложения → `SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=<gmail>, SMTP_PASSWORD=<app-pass>, SMTP_FROM=<gmail>`; затем `go run ./cmd/worker/mailer --test --to=<email>`.
+**Коммиты:** «feat: email-уведомления через SMTP — сервис, шаблоны, Redis-очередь, отписки (TASK-021)».
