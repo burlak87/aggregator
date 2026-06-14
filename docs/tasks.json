@@ -319,7 +319,7 @@
         "Ожидаемый результат: OAuth вход создаёт пользователя и возвращает JWT"
       ],
       "dependencies": ["TASK-013"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-015",

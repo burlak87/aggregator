@@ -485,3 +485,14 @@
 **Тесты:** unit — fallback (первый падает → второй отвечает), порядок провайдеров, все упали → ошибка, без ключей → ошибка. Live (ключ Groq пользователя): запрос отработал за ~350мс, лог `provider=groq status=ok`; **fallback вживую** — с невалидным GEMINI_API_KEY Gemini вернул 400, клиент переключился на Groq (ok). `go test ./...`/vet — зелёные.
 **Примечание:** у пользователя Gemini недоступен по региону и нет прокси, поэтому live-ответ именно от Gemini не проверялся; код Gemini готов и включается при наличии ключа/прокси. Groq — основной рабочий провайдер.
 **Коммиты:** «feat: единый AI-клиент Gemini Flash / Groq с fallback и прокси (TASK-024)».
+
+### 2026-06-14 — TASK-014: OAuth 2.0 (Google и GitHub)
+**Статус:** done
+**Что сделано:**
+- `handler/oauth`: `/api/auth/{google,github}/redirect` и `/callback` на golang.org/x/oauth2 (endpoints google/github). State в httpOnly-cookie (CSRF), обмен code→token, загрузка профиля: Google `oauth2/v2/userinfo` (email/name/picture), GitHub `/user` + `/user/emails` (primary verified).
+- `UserRepo.UpsertOAuthUser` — создание или объединение по email (ON CONFLICT email), заполнение avatar/auth_provider; `AuthService.LoginOAuth` → пара JWT. Callback редиректит на `FRONTEND_URL/auth/callback#access_token=...&refresh_token=...`.
+- Конфиг: GOOGLE/GITHUB client id/secret, OAUTH_REDIRECT_BASE (default :8081), FRONTEND_URL; compose прокидывает OAuth + SMTP.
+
+**Тесты:** интеграция — LoginOAuth создаёт пользователя (auth_provider=google, avatar заполнен), повторный вход с тем же email (другой провайдер) объединяет без дубля, id не меняется. Live (Google-креды пользователя): `GET /api/auth/google/redirect` → 302 на accounts.google.com с client_id/redirect_uri/scope=openid email profile/state; контейнер обрабатывает; github без кредов → 503.
+**Что нужно от пользователя:** интерактивная проверка полного флоу в браузере — открыть `http://localhost:8081/api/auth/google/redirect`, войти Google-аккаунтом → callback создаст аккаунт и редиректнет с токенами. GitHub-креды появятся после деплоя (нужен публичный URL) — код готов, включится при наличии GITHUB_CLIENT_ID/SECRET.
+**Коммиты:** «feat: OAuth 2.0 вход через Google и GitHub (TASK-014)».
