@@ -410,3 +410,14 @@
 **Тесты:** live — Free JWT → 403; premium: salaries → {avg_salary, min_salary, max_salary, sample_count} (sample_count 11, avg 217455), повторный запрос → `X-Cache: HIT` (первый MISS); trends → 20 записей {skill, count, trend}.
 **Коммиты:** «feat: аналитика рынка труда — зарплаты и тренды (Premium, Redis-кэш) (TASK-028)».
 **Что осталось / блокеры:** навыки в БД не нормализованы при сохранении (hh-детали кладут «Golang» и «Go» раздельно), поэтому в трендах они идут отдельными строками — можно нормализовать на этапе сохранения (parser → normalizeSkill). Frontend-дашборд аналитики — TASK-036.
+
+### 2026-06-14 — TASK-029: Парсеры дополнительных СНГ-источников
+**Статус:** done
+**Что сделано:**
+- Общий CSS-парсер `parser.CardConfig.Parse` + реестр `CardSources`: извлекает title/company/salary/url из статической выдачи, разворачивает относительные ссылки в абсолютные, переиспользует ParseHHSalary. Единый интерфейс для всех card-источников.
+- Конфиги: **habr** (career.habr.com) и **geekjob** (geekjob.ru) — парсятся из статического HTML; **getmatch** (getmatch.ru) — SPA, статика карточек не содержит (нужен Playwright), конфиг приведён, парсинг завершается без ошибки (0).
+- `cmd/parser --source=habr|geekjob|getmatch --stack=...`; AggregatorWorker диспетчеризует website-источники через CardSources (по sources.name).
+
+**Тесты:** unit на фикстурах — habr (2 карточки, 3-я без заголовка пропущена, абсолютные URL, query срезан), geekjob (1 вакансия, карточка-статья пропущена), неизвестный источник → ошибка. Live: `--source=habr` → 25 вакансий, `--source=geekjob` → 40 (реальные title/company/url), `--source=getmatch` → 0 без ошибки. Источники в БД — website/cis/active.
+**Коммиты:** «feat: парсеры СНГ-источников Habr/Geekjob/Getmatch (TASK-029)».
+**Что осталось / блокеры:** getmatch требует JS-рендеринга — можно подключить FetchWithPlaywright (если доступны браузерные бинарники) или их API. rabota.ru/superjob/avito/zarplata — TASK-049.
