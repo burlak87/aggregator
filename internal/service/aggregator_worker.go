@@ -127,6 +127,31 @@ func (w *AggregatorWorker) parseSource(ctx context.Context, s models.Source) ([]
 		return all, nil
 	}
 
-	// прочие website-источники (habr/getmatch/geekjob) — TASK-049
+	// СНГ-источники с CSS-конфигом (habr/geekjob/getmatch)
+	if cfg := cardConfigByName(s.Name); cfg != nil {
+		var all []repository.Job
+		for _, stack := range w.stacks {
+			jobs, err := cfg.Parse(stack)
+			if err != nil {
+				return all, err
+			}
+			for i := range jobs {
+				jobs[i].Metadata = map[string]string{"stack": stack}
+			}
+			all = append(all, jobs...)
+		}
+		return all, nil
+	}
+
 	return nil, nil
+}
+
+// cardConfigByName ищет CSS-конфиг по имени источника (sources.name).
+func cardConfigByName(name string) *parser.CardConfig {
+	for _, cfg := range parser.CardSources {
+		if cfg.Name == name {
+			return cfg
+		}
+	}
+	return nil
 }

@@ -61,9 +61,36 @@ func main() {
 		runHH(ctx, jobRepo, sourceRepo, *stack, *pages)
 	case "telegram":
 		runTelegram(ctx, jobRepo, sourceRepo, *channel)
+	case "habr", "geekjob", "getmatch":
+		runCard(ctx, jobRepo, sourceRepo, *source, *stack)
 	default:
 		log.Fatalf("unknown source: %s", *source)
 	}
+}
+
+// runCard парсит СНГ-источник по CSS-конфигу (habr/geekjob/getmatch).
+func runCard(ctx context.Context, jobRepo *repository.JobRepo, sourceRepo *repository.SourceRepo, name, stack string) {
+	cfg, err := parser.NewCardParser(name)
+	if err != nil {
+		log.Fatalf("%v", err)
+	}
+
+	log.Printf("parsing %s, stack=%q", cfg.Name, stack)
+	jobs, err := cfg.Parse(stack)
+	if err != nil {
+		log.Fatalf("parse: %v", err)
+	}
+	for i := range jobs {
+		jobs[i].Metadata = map[string]string{"stack": stack}
+	}
+
+	if err := jobRepo.BatchInsert(ctx, jobs); err != nil {
+		log.Fatalf("save vacancies: %v", err)
+	}
+	if src, err := sourceRepo.GetByName(ctx, cfg.Name); err == nil && src != nil {
+		_ = sourceRepo.UpdateLastParsedAt(ctx, src.ID, time.Now())
+	}
+	log.Printf("done: %d vacancies parsed and saved (duplicates skipped)", len(jobs))
 }
 
 // runTelegram парсит публичные Telegram-каналы (один из --channel или все активные telegram-источники).
