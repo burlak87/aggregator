@@ -462,3 +462,14 @@
 **Тесты:** unit — рендер 3 шаблонов, SMTP-not-configured → ошибка; интеграция — очередь (3 письма поставлены и обработаны фейк-sender'ом), weekly-рассылка исключает отписавшегося. Live: GET/PATCH /api/users/me/notifications — weekly_vacancies=false сохраняется в БД. Полный `go test ./...` зелёный.
 **Что нужно от пользователя:** SMTP-креды для реальной отправки (шаги 1–2 «получи тестовое письмо»). Gmail: 2FA → пароль приложения → `SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=<gmail>, SMTP_PASSWORD=<app-pass>, SMTP_FROM=<gmail>`; затем `go run ./cmd/worker/mailer --test --to=<email>`.
 **Коммиты:** «feat: email-уведомления через SMTP — сервис, шаблоны, Redis-очередь, отписки (TASK-021)».
+
+### 2026-06-14 — TASK-022: Telegram-бот (команды и поиск)
+**Статус:** done
+**Что сделано:**
+- `internal/bot` на go-telegram/bot: `/start` (приветствие + инструкция по авторизации), `/search <стек>` (до 5 карточек вакансий, у каждой inline-кнопка «Открыть» → URL оригинала), `/filter` (inline-меню рынок/формат), `/settings` (подсказка про привязку аккаунта), default-обработчик неизвестных команд.
+- Персонализация: рынок выдачи определяется по привязанному `telegram_id` (UserRepo.GetByTelegramID), иначе базовый поиск. Поиск — через `JobRepo.List` (тот же путь, что REST API).
+- `formatVacancyCard` (текст + URL-кнопка, с экранированием Markdown и лимитом 5 навыков) вынесен отдельно и протестирован. `RunBot` поднимает long-polling, участвует в graceful shutdown (получает pool).
+
+**Тесты:** unit — рендер карточки (title/company/location/зарплата, лимит навыков, кнопка «Открыть»), salaryLine. Live: токен валиден (`getMe` → @vacancies_aggregator_bot), compose-app поднимает бота — в логах `telegram bot: started`, без ошибок getUpdates/conflict. Полный `go test ./...` зелёный.
+**Что нужно от пользователя:** интерактивная проверка — написать боту **@vacancies_aggregator_bot**: `/start`, `/search golang` (придут карточки с кнопкой «Открыть»). Токен уже в `.env` (бот запущен в контейнере).
+**Что осталось / блокеры:** уведомления о новых вакансиях (TASK-023) — следующий шаг; полноценное управление /settings и persist выбранных /filter — можно расширить.
