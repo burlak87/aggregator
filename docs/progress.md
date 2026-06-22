@@ -571,3 +571,12 @@
 - Добавлен `answerCallback` и `userByCallback`.
 **Тесты:** unit — `filterStore` (изоляция чатов, частичное обновление), `filterSummary`.
 **Коммиты:** «feat: персонализация и настройки Telegram-бота (TASK-054)».
+
+### 2026-06-22 — TASK-048: Парсер закрытых TG-каналов через Bot API
+**Статус:** done
+**Что сделано:**
+- `internal/parser/telegram_bot.go` — `TelegramBotParser` (implements service.Parser). go-telegram/bot не экспонирует getUpdates вне long-polling, поэтому запрос к Bot API `getUpdates` идёт напрямую по HTTP (apiBase/client инъектируются для тестов).
+- `ExtractTelegramBotVacancies` — из channel_post/message: title=первая строка, url=`t.me/<username>/<id>`, published_at=дата; приватные каналы без username и пустые сообщения пропускаются.
+- `FactoryService` теперь возвращает `TelegramBotParser` для platform=`telegram_bot` (раскомментировано).
+**Тесты:** unit — извлечение из апдейтов (пропуск пустых/приватных), Parse через httptest-мок, ошибка без токена.
+**Коммиты:** «feat: парсер закрытых TG-каналов через Bot API (TASK-048)».

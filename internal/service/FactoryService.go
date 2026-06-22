@@ -11,8 +11,8 @@ type Parser interface {
 
 func FactoryService(source models.SourceConfig) Parser {
 	switch source.Platform {
-	// case "telegram_bot":
-	// 	return parser.NewTelegremParser(source)
+	case "telegram_bot":
+		return parser.NewTelegramBotParser(source)
 	case "telegram_scraping":
 		return parser.NewTelegramWebScraping(source)
 	case "web_scraping":
