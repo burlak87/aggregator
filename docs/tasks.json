@@ -561,7 +561,7 @@
         "Ожидаемый результат: адаптация работает для Premium, PDF скачивается"
       ],
       "dependencies": ["TASK-024", "TASK-018", "TASK-020"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-026",

@@ -528,3 +528,14 @@
 
 **Тесты:** live (Groq): follow-up → письмо 610 символов по реальному отклику; auto-reply → 296 символов; Free → 403.
 **Коммиты:** «feat: AI follow-up письма и автоответы работодателям (Premium) (TASK-050)».
+
+### 2026-06-22 — TASK-025: AI-адаптация резюме под вакансию + PDF (Premium)
+**Статус:** done
+**Что сделано:**
+- `POST /api/ai/resume/adapt {vacancy_id}` — `AIFeatures.AdaptResume` по первичному резюме пользователя + вакансии → adapted_text; нет резюме → 422, нет вакансии → 404.
+- Генерация PDF (go-pdf/fpdf, Unicode-шрифт DejaVu из FONT_PATH или системных путей через `AddUTF8FontFromBytes`) с кириллицей; файл сохраняется под sha-именем, возвращается `download_url`.
+- `GET /api/ai/resume/adapted/:name` (RequireAuth+CheckPremium) отдаёт PDF (валидация имени regex, FileAttachment).
+- Dockerfile: `apk add font-dejavu`; compose: `RESUME_STORAGE_PATH=/tmp/aggregator/resumes` (контейнерный uid 1000 не пишет в `/storage` при workdir `/` — заодно починена загрузка резюме в контейнере).
+
+**Тесты:** unit — генерация валидного PDF (`%PDF-`, кириллица). Live (Groq): резюме загружено, adapt → adapted_text 1229 символов + download_url, время 5с (< 30с); GET download_url → 200, PDF 24KB; Free → 403.
+**Коммиты:** «feat: AI-адаптация резюме под вакансию + PDF (Premium) (TASK-025)».
