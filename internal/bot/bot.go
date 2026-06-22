@@ -15,14 +15,15 @@ const searchLimit = 5
 
 // Bot — Telegram-бот поиска вакансий.
 type Bot struct {
-	api   *bot.Bot
-	jobs  *repository.JobRepo
-	users *repository.UserRepo
+	api     *bot.Bot
+	jobs    *repository.JobRepo
+	users   *repository.UserRepo
+	filters *filterStore
 }
 
 // New создаёт бота и регистрирует обработчики команд.
 func New(token string, jobs *repository.JobRepo, users *repository.UserRepo) (*Bot, error) {
-	b := &Bot{jobs: jobs, users: users}
+	b := &Bot{jobs: jobs, users: users, filters: newFilterStore()}
 
 	opts := []bot.Option{
 		bot.WithDefaultHandler(b.defaultHandler),
@@ -37,6 +38,11 @@ func New(token string, jobs *repository.JobRepo, users *repository.UserRepo) (*B
 	api.RegisterHandler(bot.HandlerTypeMessageText, "/search", bot.MatchTypePrefix, b.handleSearch)
 	api.RegisterHandler(bot.HandlerTypeMessageText, "/filter", bot.MatchTypePrefix, b.handleFilter)
 	api.RegisterHandler(bot.HandlerTypeMessageText, "/settings", bot.MatchTypePrefix, b.handleSettings)
+
+	// Inline-кнопки: выбор фильтров и управление уведомлениями.
+	api.RegisterHandler(bot.HandlerTypeCallbackQueryData, "market:", bot.MatchTypePrefix, b.handleMarketCallback)
+	api.RegisterHandler(bot.HandlerTypeCallbackQueryData, "format:", bot.MatchTypePrefix, b.handleFormatCallback)
+	api.RegisterHandler(bot.HandlerTypeCallbackQueryData, "notify:", bot.MatchTypePrefix, b.handleNotifyCallback)
 
 	return b, nil
 }
@@ -64,13 +70,19 @@ func (b *Bot) handleSearch(ctx context.Context, _ *bot.Bot, update *models.Updat
 		return
 	}
 
-	market := b.marketForUser(ctx, update)
+	chatID := update.Message.Chat.ID
+	f := b.filters.get(chatID)
+	market := f.Market
+	if market == "" {
+		market = b.marketForUser(ctx, update)
+	}
 	jobs, _, err := b.jobs.List(ctx, repository.ListParams{
-		Stacks:  []string{stack},
-		Market:  market,
-		SortBy:  "published_at",
-		Page:    1,
-		PerPage: searchLimit,
+		Stacks:     []string{stack},
+		Market:     market,
+		WorkFormat: f.WorkFormat,
+		SortBy:     "published_at",
+		Page:       1,
+		PerPage:    searchLimit,
 	})
 	if err != nil {
 		b.send(ctx, update.Message.Chat.ID, "Ошибка поиска, попробуйте позже.", nil)
@@ -94,7 +106,21 @@ func (b *Bot) handleFilter(ctx context.Context, _ *bot.Bot, update *models.Updat
 			{{Text: "Удалёнка", CallbackData: "format:remote"}, {Text: "Офис", CallbackData: "format:office"}},
 		},
 	}
-	b.send(ctx, update.Message.Chat.ID, "Выберите фильтры (затем используйте /search <стек>):", markup)
+	b.send(ctx, update.Message.Chat.ID, filterSummary(b.filters.get(update.Message.Chat.ID)), markup)
+}
+
+// filterSummary описывает текущий выбор фильтров для подсказки пользователю.
+func filterSummary(f ChatFilter) string {
+	market := f.Market
+	if market == "" {
+		market = "по умолчанию"
+	}
+	format := f.WorkFormat
+	if format == "" {
+		format = "любой"
+	}
+	return "Текущие фильтры — рынок: " + market + ", формат: " + format +
+		"\nВыберите фильтры (затем используйте /search <стек>):"
 }
 
 func (b *Bot) handleSettings(ctx context.Context, _ *bot.Bot, update *models.Update) {
@@ -103,7 +129,80 @@ func (b *Bot) handleSettings(ctx context.Context, _ *bot.Bot, update *models.Upd
 		b.send(ctx, update.Message.Chat.ID, "Привяжите аккаунт через вход по Telegram на сайте, чтобы менять настройки уведомлений.", nil)
 		return
 	}
-	b.send(ctx, update.Message.Chat.ID, "Настройки уведомлений доступны в профиле на сайте. (Здесь появится управление подписками.)", nil)
+	enabled := true
+	if s, err := b.users.GetNotificationSettings(ctx, user.ID); err == nil {
+		enabled = s.WeeklyVacancies
+	}
+	state := "включены ✅"
+	if !enabled {
+		state = "выключены ❌"
+	}
+	markup := &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: "Включить", CallbackData: "notify:on"}, {Text: "Отписаться", CallbackData: "notify:off"}},
+		},
+	}
+	b.send(ctx, update.Message.Chat.ID, "Еженедельные уведомления о вакансиях: "+state, markup)
+}
+
+// handleMarketCallback сохраняет выбранный рынок для чата.
+func (b *Bot) handleMarketCallback(ctx context.Context, _ *bot.Bot, update *models.Update) {
+	cq := update.CallbackQuery
+	if cq == nil {
+		return
+	}
+	market := strings.TrimPrefix(cq.Data, "market:")
+	b.filters.setMarket(cq.Message.Message.Chat.ID, market)
+	b.answerCallback(ctx, cq.ID, "Рынок: "+market)
+}
+
+// handleFormatCallback сохраняет выбранный формат работы для чата.
+func (b *Bot) handleFormatCallback(ctx context.Context, _ *bot.Bot, update *models.Update) {
+	cq := update.CallbackQuery
+	if cq == nil {
+		return
+	}
+	format := strings.TrimPrefix(cq.Data, "format:")
+	b.filters.setFormat(cq.Message.Message.Chat.ID, format)
+	b.answerCallback(ctx, cq.ID, "Формат: "+format)
+}
+
+// handleNotifyCallback включает/выключает еженедельные уведомления привязанного пользователя.
+func (b *Bot) handleNotifyCallback(ctx context.Context, _ *bot.Bot, update *models.Update) {
+	cq := update.CallbackQuery
+	if cq == nil {
+		return
+	}
+	user := b.userByCallback(ctx, cq)
+	if user == nil {
+		b.answerCallback(ctx, cq.ID, "Сначала привяжите аккаунт через вход по Telegram на сайте.")
+		return
+	}
+	settings, err := b.users.GetNotificationSettings(ctx, user.ID)
+	if err != nil {
+		b.answerCallback(ctx, cq.ID, "Не удалось получить настройки, попробуйте позже.")
+		return
+	}
+	settings.WeeklyVacancies = strings.TrimPrefix(cq.Data, "notify:") == "on"
+	if err := b.users.UpdateNotificationSettings(ctx, user.ID, settings); err != nil {
+		b.answerCallback(ctx, cq.ID, "Не удалось сохранить настройки, попробуйте позже.")
+		return
+	}
+	if settings.WeeklyVacancies {
+		b.answerCallback(ctx, cq.ID, "Уведомления включены ✅")
+	} else {
+		b.answerCallback(ctx, cq.ID, "Вы отписались от уведомлений ❌")
+	}
+}
+
+func (b *Bot) answerCallback(ctx context.Context, callbackID, text string) {
+	_, err := b.api.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{
+		CallbackQueryID: callbackID,
+		Text:            text,
+	})
+	if err != nil {
+		log.Printf("telegram bot: answer callback error: %v", err)
+	}
 }
 
 func (b *Bot) defaultHandler(ctx context.Context, _ *bot.Bot, update *models.Update) {
@@ -130,6 +229,15 @@ func (b *Bot) userByUpdate(ctx context.Context, update *models.Update) *userRef 
 		return nil
 	}
 	u, err := b.users.GetByTelegramID(ctx, update.Message.From.ID)
+	if err != nil || u == nil {
+		return nil
+	}
+	return &userRef{ID: u.ID}
+}
+
+// userByCallback ищет привязанного пользователя по отправителю callback-запроса.
+func (b *Bot) userByCallback(ctx context.Context, cq *models.CallbackQuery) *userRef {
+	u, err := b.users.GetByTelegramID(ctx, cq.From.ID)
 	if err != nil || u == nil {
 		return nil
 	}

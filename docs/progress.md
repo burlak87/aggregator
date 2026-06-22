@@ -561,3 +561,13 @@
 **Тесты:** unit — `renderTelegramDigest` (ссылки Открыть/Все вакансии, прочерк для пустой компании).
 **Коммиты:** «feat: Telegram-рассылка новых вакансий (TASK-023)».
 **Что осталось:** отписка кнопкой прямо в боте — в составе TASK-054 (настройки бота); подписка уже учитывается через notification_settings.
+
+### 2026-06-22 — TASK-054: Персонализация и настройки Telegram-бота
+**Статус:** done
+**Что сделано:**
+- `internal/bot/filters.go` — потокобезопасный per-chat `filterStore` (market, work_format).
+- `/filter` показывает текущий выбор; callback-хендлеры `market:`/`format:` сохраняют выбор; `/search` применяет сохранённые фильтры (market + work_format) вместо хардкода.
+- `/settings` для привязанного пользователя показывает статус еженедельных уведомлений с кнопками «Включить»/«Отписаться»; callback `notify:on|off` пишет `WeeklyVacancies` через `UserRepo.UpdateNotificationSettings`. Это и есть отписка из бота (закрывает остаток TASK-023).
+- Добавлен `answerCallback` и `userByCallback`.
+**Тесты:** unit — `filterStore` (изоляция чатов, частичное обновление), `filterSummary`.
+**Коммиты:** «feat: персонализация и настройки Telegram-бота (TASK-054)».
