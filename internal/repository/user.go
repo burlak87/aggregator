@@ -130,6 +130,35 @@ func (r *UserRepo) ListWeeklySubscribers(ctx context.Context) ([]WeeklySubscribe
 	return subs, rows.Err()
 }
 
+// TelegramSubscriber — получатель еженедельной рассылки в Telegram.
+type TelegramSubscriber struct {
+	ID         string
+	TelegramID int64
+}
+
+// ListTelegramSubscribers возвращает пользователей с привязанным telegram_id
+// и включённой подпиской weekly_vacancies.
+func (r *UserRepo) ListTelegramSubscribers(ctx context.Context) ([]TelegramSubscriber, error) {
+	rows, err := r.client.Query(ctx, `
+		SELECT id, telegram_id FROM users
+		WHERE telegram_id IS NOT NULL
+		  AND COALESCE((notification_settings->>'weekly_vacancies')::boolean, true) = true`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var subs []TelegramSubscriber
+	for rows.Next() {
+		var s TelegramSubscriber
+		if err := rows.Scan(&s.ID, &s.TelegramID); err != nil {
+			return nil, err
+		}
+		subs = append(subs, s)
+	}
+	return subs, rows.Err()
+}
+
 // UpdateNotificationSettings перезаписывает настройки уведомлений.
 func (r *UserRepo) UpdateNotificationSettings(ctx context.Context, userID string, s NotificationSettings) error {
 	payload, err := json.Marshal(s)

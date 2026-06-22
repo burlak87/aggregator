@@ -551,3 +551,13 @@
 **Тесты:** unit — отправка через мок, ошибка на нечисловой chat_id, диспетчеризация через `SenderService.Register/Send`.
 **Коммиты:** «feat: TelegramSender для уведомлений в Telegram (TASK-053)».
 **Что осталось:** сам `SenderService` ещё не подключён в точке входа приложения (email идёт напрямую через MailQueue) — интеграция в составе TASK-054/digest.
+
+### 2026-06-22 — TASK-023: Telegram-уведомления о новых вакансиях
+**Статус:** done
+**Что сделано:**
+- `UserRepo.ListTelegramSubscribers` — пользователи с `telegram_id` и включённой подпиской `weekly_vacancies`.
+- `service/TelegramDigest` (`telegram_digest.go`) — берёт топ-5 видимых вакансий (`JobRepo.ListVisible`), рендерит Markdown-сообщение со ссылкой «Открыть» на каждой вакансии и «Все вакансии» в конце, рассылает через `Sender` (TelegramSender).
+- Режим воркера `cmd/worker/mailer --weekly-telegram`: подключает Postgres + TelegramSender, шлёт подборку подписчикам.
+**Тесты:** unit — `renderTelegramDigest` (ссылки Открыть/Все вакансии, прочерк для пустой компании).
+**Коммиты:** «feat: Telegram-рассылка новых вакансий (TASK-023)».
+**Что осталось:** отписка кнопкой прямо в боте — в составе TASK-054 (настройки бота); подписка уже учитывается через notification_settings.

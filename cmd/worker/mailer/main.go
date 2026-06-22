@@ -20,6 +20,7 @@ func main() {
 	test := flag.Bool("test", false, "отправить тестовое письмо и выйти")
 	to := flag.String("to", "", "получатель тестового письма (по умолчанию SMTP_FROM)")
 	weekly := flag.Bool("weekly", false, "поставить еженедельную подборку в очередь и выйти")
+	weeklyTG := flag.Bool("weekly-telegram", false, "разослать еженедельную подборку в Telegram и выйти")
 	flag.Parse()
 
 	if err := godotenv.Load(); err != nil {
@@ -53,9 +54,32 @@ func main() {
 		return
 	}
 
-	// Режим воркера: разбираем Redis-очередь писем.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	if *weeklyTG {
+		if cfg.TelegramBotToken == "" {
+			log.Fatal("TELEGRAM_BOT_TOKEN не задан — рассылка в Telegram невозможна")
+		}
+		tgSender, err := service.NewTelegramSender(cfg.TelegramBotToken)
+		if err != nil {
+			log.Fatalf("telegram sender: %v", err)
+		}
+		pool, err := db.NewClientPostgres(ctx, 5, *cfg)
+		if err != nil {
+			log.Fatalf("connect postgres: %v", err)
+		}
+		defer pool.Close()
+		digest := service.NewTelegramDigest(repository.NewUserRepo(pool), repository.NewJobRepo(pool), tgSender, os.Getenv("APP_URL"))
+		n, err := digest.Run(ctx)
+		if err != nil {
+			log.Fatalf("weekly telegram digest: %v", err)
+		}
+		log.Printf("еженедельная подборка в Telegram: отправлено %d уведомлений", n)
+		return
+	}
+
+	// Режим воркера: разбираем Redis-очередь писем.
 
 	rdb, err := db.NewClientRedis(ctx, *cfg)
 	if err != nil {
