@@ -1242,6 +1242,106 @@
       ],
       "dependencies": ["TASK-022", "TASK-023"],
       "status": "done"
+    },
+
+    {
+      "id": "TASK-055",
+      "category": "functional",
+      "priority": "medium",
+      "description": "RSS-источники вакансий из README (тип vacancy_rss)",
+      "notes": "Группировка по типу парсера. Эти источники публикуют RSS/Atom-ленты — подключаются через готовый RSSParser (TASK-051). От пользователя нужен только URL ленты на каждый сайт; селекторы не требуются. Если у сайта реально нет RSS — источник переносится в TASK-056.",
+      "sites": [
+        "We Work Remotely — https://weworkremotely.com/remote-jobs.rss",
+        "Remote OK — https://remoteok.com/remote-jobs.rss",
+        "Jobspresso — https://jobspresso.co/?feed=job_feed",
+        "Remote.co — лента раздела developer (уточнить URL)",
+        "Golang Cafe — golang.cafe RSS (уточнить URL)",
+        "Jobs.dev.by — RSS-лента (уточнить URL)"
+      ],
+      "acceptance_criteria": [
+        "Для каждого сайта заведена запись SourceConfig с Platform='vacancy_rss' и URL рабочей ленты",
+        "Источники добавлены в ConfigParserService и в таблицу sources (market проставлен: global/cis)",
+        "Парсинг каждой ленты возвращает минимум title, url, published_at без ошибок",
+        "Если у сайта нет RSS — он исключён отсюда и помечен для TASK-056"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти парсинг каждой ленты — вакансии появляются в БД",
+        "Шаг 2: SQL: SELECT COUNT(*) FROM vacancies WHERE source = '<имя источника>' — > 0",
+        "Ожидаемый результат: RSS-источники из README парсятся"
+      ],
+      "dependencies": ["TASK-051"],
+      "status": "pending"
+    },
+
+    {
+      "id": "TASK-056",
+      "category": "functional",
+      "priority": "medium",
+      "description": "HTML-источники вакансий из README по CSS-селекторам (тип web_scraping)",
+      "notes": "Группировка по типу парсера. Все эти борды берутся конфигурируемым WebScraping (Colly с авто-fallback на Playwright для SPA — единый code path). От пользователя на каждый сайт нужны: URL страницы поиска, ListSelector карточки и селекторы полей title/company/salary/url (для url — Attr='href'). Быстрее всего — сохранённый HTML страницы поиска, из него селекторы выводятся автоматически. Arc.dev/Wellfound — SPA, потребуют Playwright-ветку.",
+      "sites": [
+        "work.ua (cis)",
+        "OLX.ua (cis)",
+        "Rabota.by (cis)",
+        "Belmeta.com (cis)",
+        "Praca.by (cis)",
+        "GorodRabot.kz (cis)",
+        "Enbek.kz (cis)",
+        "Golang Projects (global)",
+        "Krop (global)",
+        "Geeklink (global)",
+        "AiDOOS (global)",
+        "Arc.dev (global, SPA/Playwright)",
+        "Wellfound (global, SPA/Playwright)"
+      ],
+      "acceptance_criteria": [
+        "Для каждого сайта заведён SourceConfig с Platform='web_scraping', URL поиска, ListSelector и Fields (title/company/salary/url)",
+        "Источники добавлены в ConfigParserService и в таблицу sources с корректным market",
+        "Парсинг извлекает минимум title и url; salary/company — где доступно",
+        "Сайты, которые не отдают контент даже через Playwright (антибот), помечаются is_active=false и переносятся в TASK-057"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти парсер каждого источника — в БД появляются вакансии",
+        "Шаг 2: SQL: SELECT title, url FROM vacancies WHERE source = '<имя>' LIMIT 5 — поля заполнены",
+        "Шаг 3: Повторный запуск не плодит дубликаты (дедуп по fingerprint, TASK-047)",
+        "Ожидаемый результат: HTML-источники из README парсятся по селекторам"
+      ],
+      "dependencies": ["TASK-029", "TASK-049"],
+      "status": "pending"
+    },
+
+    {
+      "id": "TASK-057",
+      "category": "functional",
+      "priority": "low",
+      "description": "[ИССЛЕДОВАНИЕ] Непарсибельные источники из README — официальный API или отказ",
+      "notes": "Группировка по типу. Эти площадки нельзя надёжно/легально брать парсингом: жёсткий антибот, обязательная авторизация, закрытые сети по заявке, либо прямой запрет в ToS. Для каждого нужно решение: официальный API (если есть и приемлем по цене/правилам) либо явный отказ. Реализация парсингом по умолчанию НЕ ведётся.",
+      "sites": [
+        "LinkedIn — антибот + ToS-запрет; только официальный Jobs API по партнёрству",
+        "Upwork — нужен OAuth API; парсинг запрещён",
+        "Fiverr Pro — нет публичного API вакансий; антибот",
+        "Freelancer.com — есть официальный API",
+        "Toptal — закрытая сеть по заявке, листинга нет",
+        "Turing — закрытая AI-площадка, листинга нет",
+        "Lemon.io — закрытый маркетплейс",
+        "Gun.io — закрытая фриланс-площадка",
+        "CloudDevs — агентство, публичного борда нет",
+        "Braintrust — GraphQL API + антибот",
+        "X-Team — агентство, публичного листинга вакансий нет"
+      ],
+      "acceptance_criteria": [
+        "По каждому сайту задокументировано: есть ли официальный API, его условия и стоимость",
+        "Для сайтов с приемлемым API — заведена отдельная задача на интеграцию",
+        "Для остальных — зафиксирован обоснованный отказ (антибот/ToS/нет листинга)",
+        "Ни один сайт из списка не парсится в обход ToS"
+      ],
+      "test_steps": [
+        "Шаг 1: Для каждого источника проверь наличие и условия официального API",
+        "Шаг 2: Зафиксируй решение (API-интеграция или отказ) в docs",
+        "Ожидаемый результат: по каждому непарсибельному источнику есть решение"
+      ],
+      "dependencies": ["TASK-049"],
+      "status": "pending"
     }
   ]
 }
