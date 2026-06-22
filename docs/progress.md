@@ -539,3 +539,15 @@
 
 **Тесты:** unit — генерация валидного PDF (`%PDF-`, кириллица). Live (Groq): резюме загружено, adapt → adapted_text 1229 символов + download_url, время 5с (< 30с); GET download_url → 200, PDF 24KB; Free → 403.
 **Коммиты:** «feat: AI-адаптация резюме под вакансию + PDF (Premium) (TASK-025)».
+
+### 2026-06-22 — TASK-052: Очистка пустых артефактов
+**Статус:** done
+**Что сделано:** удалены пустые `pkg/utils/{summarization,embeddings,search}.go` (только `package utils`) и пустая директория `internal/covergen`. Проверено: нигде не импортировались. `go build ./...` зелёный.
+**Коммиты:** «chore: удалить пустые артефакты pkg/utils и covergen (TASK-052)».
+
+### 2026-06-22 — TASK-053: TelegramSender для уведомлений
+**Статус:** done
+**Что сделано:** реализован `TelegramSender` (`internal/service/telegram_sender.go`, implements `Sender`) — отправка в чат через Bot API, `Notification.To` = chat_id, Markdown-заголовок из Subject. Введён интерфейс `tgAPI` для мокабельности. Регистрируется в `SenderService` для канала `telegram`.
+**Тесты:** unit — отправка через мок, ошибка на нечисловой chat_id, диспетчеризация через `SenderService.Register/Send`.
+**Коммиты:** «feat: TelegramSender для уведомлений в Telegram (TASK-053)».
+**Что осталось:** сам `SenderService` ещё не подключён в точке входа приложения (email идёт напрямую через MailQueue) — интеграция в составе TASK-054/digest.

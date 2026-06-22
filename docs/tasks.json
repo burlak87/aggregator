@@ -1166,6 +1166,82 @@
       ],
       "dependencies": ["TASK-044"],
       "status": "done"
+    },
+
+    {
+      "id": "TASK-052",
+      "category": "infrastructure",
+      "priority": "low",
+      "description": "[CLEANUP] Удалить пустые файлы-артефакты pkg/utils и пустую директорию internal/covergen",
+      "notes": "Обнаружено при аудите кода. Файлы содержат только 'package utils' без кода — артефакты предыдущего проекта. internal/covergen — пустая директория.",
+      "bugs": [
+        "pkg/utils/summarization.go содержит только 'package utils' — пустая заглушка",
+        "pkg/utils/embeddings.go содержит только 'package utils' — пустая заглушка",
+        "pkg/utils/search.go содержит только 'package utils' — пустая заглушка",
+        "internal/covergen/ — пустая директория без файлов"
+      ],
+      "acceptance_criteria": [
+        "Пустые файлы pkg/utils/{summarization,embeddings,search}.go удалены",
+        "Пустая директория internal/covergen удалена",
+        "go build ./... проходит без ошибок"
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни go build ./... — без ошибок",
+        "Шаг 2: Убедись, что удалённые файлы нигде не импортируются (grep)",
+        "Ожидаемый результат: артефакты удалены, проект собирается"
+      ],
+      "dependencies": ["TASK-039"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-053",
+      "category": "functional",
+      "priority": "medium",
+      "description": "[STUB] SenderService — подключить реальный Telegram-транспорт для уведомлений",
+      "notes": "Обнаружено при аудите кода. SenderService.Send при отсутствии транспорта только логирует ('заглушка до TASK-021/023'). Email-транспорт реализован (mailer.go), Telegram-транспорт не зарегистрирован.",
+      "bugs": [
+        "SenderService.go: при канале 'telegram' нет зарегистрированного Sender — уведомление только пишется в лог",
+        "Нет реализации Sender, отправляющей сообщение через Telegram Bot API"
+      ],
+      "acceptance_criteria": [
+        "Реализован TelegramSender (implements Sender), отправляющий сообщение по chat_id через Bot API",
+        "TelegramSender регистрируется в SenderService для канала 'telegram'",
+        "Notification.To для канала telegram трактуется как telegram chat_id",
+        "Написан unit-тест диспетчеризации в зарегистрированный транспорт"
+      ],
+      "test_steps": [
+        "Шаг 1: Зарегистрируй TelegramSender, вызови Send с Channel='telegram' — мок Bot API получает сообщение",
+        "Шаг 2: go test ./internal/service/... — тесты проходят",
+        "Ожидаемый результат: уведомления уходят в Telegram, а не только в лог"
+      ],
+      "dependencies": ["TASK-044", "TASK-022"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-054",
+      "category": "functional",
+      "priority": "low",
+      "description": "[STUB] Telegram-бот — персонализация выдачи и сохранение настроек/фильтров",
+      "notes": "Обнаружено при аудите кода. В internal/bot/bot.go marketForUser захардкожен на 'cis' для всех (даже привязанных пользователей). handleFilter не сохраняет выбранные фильтры. handleSettings не управляет подписками.",
+      "bugs": [
+        "marketForUser всегда возвращает 'cis' — персонализация по предпочтениям пользователя не реализована",
+        "handleFilter показывает кнопки, но выбор не сохраняется и не влияет на /search",
+        "handleSettings не позволяет управлять подписками на уведомления из бота"
+      ],
+      "acceptance_criteria": [
+        "Выбор фильтров (рынок/формат) сохраняется per-chat (in-memory или Redis) и применяется в /search",
+        "marketForUser использует сохранённый выбор/предпочтение пользователя вместо хардкода",
+        "handleSettings позволяет включить/выключить уведомления (связь с notification_settings)"
+      ],
+      "test_steps": [
+        "Шаг 1: Выбери 'Глобальный' в /filter, затем /search golang — выдача с market=global",
+        "Шаг 2: В /settings отключи уведомления — настройка сохраняется",
+        "Ожидаемый результат: фильтры и настройки бота персистентны и применяются"
+      ],
+      "dependencies": ["TASK-022", "TASK-023"],
+      "status": "pending"
     }
   ]
 }
