@@ -54,6 +54,7 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       OAUTH_REDIRECT_BASE: ${OAUTH_REDIRECT_BASE:-http://localhost:8081}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      RESUME_STORAGE_PATH: /tmp/aggregator/resumes
     ports:
       - "${APP_PORT:-8080}:8080"
     depends_on:
