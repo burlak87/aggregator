@@ -590,3 +590,12 @@
 - `handler.InterviewHandler`: `GET /api/interview/questions`, `GET /api/interview/top`, `POST /api/interview/answer` — все под `RequireAuth + CheckPremium`. Зарегистрирован в router.
 **Тесты:** integration (реальная БД, 5434) — List/фильтр/GetByID-инкремент/Top: PASS. Unit-пакеты service/parser/bot/handler зелёные.
 **Коммиты:** «feat: тренажёр собеседований с AI-фидбеком (TASK-027)».
+
+### 2026-06-22 — TASK-035: Страница профиля и загрузка резюме (Frontend)
+**Статус:** done
+**Что сделано:**
+- Бэкенд: `GET /api/users/me` (имя, email, avatar, plan через SubscriptionRepo.EffectivePlan); `GET /api/resume` (первичное резюме/навыки, 404 без резюме); `PATCH /api/resume/skills` (ручная правка списка навыков → UpdateParsedData). UserHandler получил SubscriptionRepo.
+- Фронтенд `web/src/api/client.ts`: `fetchProfile`, `fetchNotifications`/`updateNotifications`, `fetchResume`/`uploadResume`/`updateResumeSkills` + типы.
+- `ProfileView.vue` (вместо заглушки): карточка пользователя с бейджем плана; drag-and-drop + выбор файла (PDF/DOCX) загрузки резюме с обработкой 422; редактируемый список навыков (добавить/удалить/сохранить); тумблеры уведомлений (weekly/status/follow-up) с оптимистичным обновлением и откатом.
+**Тесты:** `npm run build` — ProfileView компилируется, типы валидны; backend go build + handler-тесты зелёные.
+**Коммиты:** «feat: страница профиля, загрузка резюме и правка навыков (TASK-035)».

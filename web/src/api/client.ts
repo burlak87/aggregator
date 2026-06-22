@@ -158,3 +158,65 @@ export async function fetchTrends(period: string): Promise<SkillTrend[]> {
   const { data } = await api.get<SkillTrend[]>('/api/analytics/trends', { params: { period } })
   return data
 }
+
+export interface UserProfile {
+  id: string
+  email: string
+  name: string
+  avatar: string
+  auth_provider: string
+  plan: 'free' | 'premium'
+}
+
+export async function fetchProfile(): Promise<UserProfile> {
+  const { data } = await api.get<UserProfile>('/api/users/me')
+  return data
+}
+
+export interface NotificationSettings {
+  weekly_vacancies: boolean
+  status_change: boolean
+  follow_up: boolean
+}
+
+export async function fetchNotifications(): Promise<NotificationSettings> {
+  const { data } = await api.get<NotificationSettings>('/api/users/me/notifications')
+  return data
+}
+
+export async function updateNotifications(
+  patch: Partial<NotificationSettings>,
+): Promise<NotificationSettings> {
+  const { data } = await api.patch<NotificationSettings>('/api/users/me/notifications', patch)
+  return data
+}
+
+export interface ResumeInfo {
+  resume_id: string
+  parsed_skills: string[]
+  created_at?: string
+}
+
+export async function fetchResume(): Promise<ResumeInfo | null> {
+  try {
+    const { data } = await api.get<ResumeInfo>('/api/resume')
+    return data
+  } catch (e: any) {
+    if (e?.response?.status === 404) return null
+    throw e
+  }
+}
+
+export async function uploadResume(file: File): Promise<ResumeInfo> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await api.post<ResumeInfo>('/api/resume/upload', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
+export async function updateResumeSkills(skills: string[]): Promise<ResumeInfo> {
+  const { data } = await api.patch<ResumeInfo>('/api/resume/skills', { skills })
+  return data
+}

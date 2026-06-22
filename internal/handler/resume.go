@@ -35,7 +35,54 @@ func NewResumeHandler(repo *repository.ResumeRepo, auth *service.AuthService, st
 
 func (h *ResumeHandler) RegisterRoutes(r gin.IRouter) {
 	g := r.Group("/api/resume", RequireAuth(h.auth))
+	g.GET("", h.current)
 	g.POST("/upload", h.upload)
+	g.PATCH("/skills", h.updateSkills)
+}
+
+// current возвращает первичное резюме пользователя (или 404, если не загружено).
+func (h *ResumeHandler) current(c *gin.Context) {
+	resume, err := h.repo.GetPrimaryByUser(c.Request.Context(), c.GetString("user_id"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load resume"})
+		return
+	}
+	if resume == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "no resume uploaded"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"resume_id":     resume.ID,
+		"parsed_skills": resume.ParsedSkills,
+		"created_at":    resume.CreatedAt,
+	})
+}
+
+// updateSkills заменяет список навыков первичного резюме (ручная правка пользователем).
+func (h *ResumeHandler) updateSkills(c *gin.Context) {
+	var req struct {
+		Skills []string `json:"skills"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+		return
+	}
+
+	resume, err := h.repo.GetPrimaryByUser(c.Request.Context(), c.GetString("user_id"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load resume"})
+		return
+	}
+	if resume == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "no resume uploaded"})
+		return
+	}
+
+	if err := h.repo.UpdateParsedData(c.Request.Context(), resume.ID, req.Skills, resume.ParsedExperience, resume.ParsedEducation); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update skills"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"parsed_skills": req.Skills})
 }
 
 func (h *ResumeHandler) upload(c *gin.Context) {

@@ -11,17 +11,43 @@ import (
 
 type UserHandler struct {
 	users *repository.UserRepo
+	subs  *repository.SubscriptionRepo
 	auth  *service.AuthService
 }
 
-func NewUserHandler(users *repository.UserRepo, auth *service.AuthService) *UserHandler {
-	return &UserHandler{users: users, auth: auth}
+func NewUserHandler(users *repository.UserRepo, subs *repository.SubscriptionRepo, auth *service.AuthService) *UserHandler {
+	return &UserHandler{users: users, subs: subs, auth: auth}
 }
 
 func (h *UserHandler) RegisterRoutes(r gin.IRouter) {
 	g := r.Group("/api/users/me", RequireAuth(h.auth))
+	g.GET("", h.profile)
 	g.GET("/notifications", h.getNotifications)
 	g.PATCH("/notifications", h.updateNotifications)
+}
+
+// profile возвращает данные текущего пользователя и его план подписки.
+func (h *UserHandler) profile(c *gin.Context) {
+	userID := c.GetString("user_id")
+	user, err := h.users.GetByID(c.Request.Context(), userID)
+	if err != nil || user == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load user"})
+		return
+	}
+	plan := "free"
+	if h.subs != nil {
+		if p, err := h.subs.EffectivePlan(c.Request.Context(), userID); err == nil && p != "" {
+			plan = p
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"id":            user.ID,
+		"email":         user.Email,
+		"name":          user.Name,
+		"avatar":        user.Avatar,
+		"auth_provider": user.AuthProvider,
+		"plan":          plan,
+	})
 }
 
 func (h *UserHandler) getNotifications(c *gin.Context) {
