@@ -70,6 +70,7 @@ func New(d Deps) *gin.Engine {
 		})
 		aiFeatures := service.NewAIFeatures(aiClient)
 		handler.NewAIHandler(aiFeatures, jobRepo, resumeRepo, repository.NewApplicationRepo(d.Pool), authService, subRepo, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
+		handler.NewInterviewHandler(repository.NewInterviewRepo(d.Pool), aiFeatures, authService, subRepo).RegisterRoutes(engine)
 	}
 
 	return engine

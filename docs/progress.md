@@ -580,3 +580,13 @@
 - `FactoryService` теперь возвращает `TelegramBotParser` для platform=`telegram_bot` (раскомментировано).
 **Тесты:** unit — извлечение из апдейтов (пропуск пустых/приватных), Parse через httptest-мок, ошибка без токена.
 **Коммиты:** «feat: парсер закрытых TG-каналов через Bot API (TASK-048)».
+
+### 2026-06-22 — TASK-027: Тренажёр собеседований (Premium)
+**Статус:** done
+**Что сделано:**
+- Миграция `000011_interview_questions` — таблица + индексы по stack/difficulty + seed (8 вопросов golang). Применена к локальной БД.
+- `models.InterviewQuestion`, `repository.InterviewRepo` (List с фильтром stack/difficulty, Top по asked_count, GetByID с инкрементом asked_count).
+- `AIFeatures.InterviewFeedback` — AI-фидбек на ответ кандидата.
+- `handler.InterviewHandler`: `GET /api/interview/questions`, `GET /api/interview/top`, `POST /api/interview/answer` — все под `RequireAuth + CheckPremium`. Зарегистрирован в router.
+**Тесты:** integration (реальная БД, 5434) — List/фильтр/GetByID-инкремент/Top: PASS. Unit-пакеты service/parser/bot/handler зелёные.
+**Коммиты:** «feat: тренажёр собеседований с AI-фидбеком (TASK-027)».

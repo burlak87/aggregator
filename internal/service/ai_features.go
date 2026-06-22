@@ -90,6 +90,13 @@ func (f *AIFeatures) FollowUp(ctx context.Context, company, title string, daysAg
 	return f.ai.Generate(ctx, system, user)
 }
 
+// InterviewFeedback даёт фидбек на ответ кандидата на вопрос собеседования.
+func (f *AIFeatures) InterviewFeedback(ctx context.Context, question, answer string) (string, error) {
+	system := "Ты — опытный технический интервьюер. Оцениваешь ответ кандидата на вопрос собеседования: отмечаешь сильные стороны, пробелы и как улучшить ответ. Пиши на русском, конструктивно и по делу."
+	user := fmt.Sprintf("Вопрос собеседования:\n%s\n\nОтвет кандидата:\n%s\n\nДай развёрнутый фидбек.", question, answer)
+	return f.ai.Generate(ctx, system, user)
+}
+
 // AutoReply генерирует ответ на письмо работодателя.
 func (f *AIFeatures) AutoReply(ctx context.Context, incoming string) (string, error) {
 	system := "Ты — карьерный помощник. Пишешь вежливые профессиональные ответы на письма работодателей на русском. Возвращай только текст ответа."
