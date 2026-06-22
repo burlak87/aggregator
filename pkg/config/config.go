@@ -34,9 +34,26 @@ type Config struct {
 	// Интервал фонового парсинга
 	ParseInterval time.Duration
 
+	// Платежи (ЮKassa / ЮMoney)
+	YooKassa YooKassaConfig
+
 	// post-MVP: Kafka, файловое хранилище сегментов, gRPC/SSE — удалены как
 	// артефакты предыдущего проекта (см. TASK-042). Cassandra заменена на
 	// PostgreSQL (TASK-041).
+}
+
+// YooKassaConfig — реквизиты магазина ЮKassa и параметры подписки.
+type YooKassaConfig struct {
+	ShopID        string
+	SecretKey     string
+	PremiumPrice  string // сумма за месяц Premium, например "499.00"
+	Currency      string // RUB
+	ReturnURL     string // куда вернуть пользователя после оплаты
+	PremiumPeriod time.Duration
+}
+
+func (c YooKassaConfig) Configured() bool {
+	return c.ShopID != "" && c.SecretKey != ""
 }
 
 type RedisConfig struct {
@@ -76,6 +93,14 @@ func Load() (*Config, error) {
 		GitHubClientSecret: getEnv("GITHUB_CLIENT_SECRET", ""),
 		OAuthRedirectBase:  getEnv("OAUTH_REDIRECT_BASE", "http://localhost:8081"),
 		FrontendURL:        getEnv("FRONTEND_URL", "http://localhost:5173"),
+		YooKassa: YooKassaConfig{
+			ShopID:        getEnv("YOOKASSA_SHOP_ID", ""),
+			SecretKey:     getEnv("YOOKASSA_SECRET_KEY", ""),
+			PremiumPrice:  getEnv("YOOKASSA_PREMIUM_PRICE", "499.00"),
+			Currency:      getEnv("YOOKASSA_CURRENCY", "RUB"),
+			ReturnURL:     getEnv("YOOKASSA_RETURN_URL", getEnv("FRONTEND_URL", "http://localhost:5173")+"/profile"),
+			PremiumPeriod: parseDuration(getEnv("YOOKASSA_PREMIUM_PERIOD", "720h"), 720*time.Hour),
+		},
 	}
 
 	cfg.Redis.Addr = getEnv("REDIS_ADDR", "localhost:6379")

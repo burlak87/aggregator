@@ -220,3 +220,14 @@ export async function updateResumeSkills(skills: string[]): Promise<ResumeInfo> 
   const { data } = await api.patch<ResumeInfo>('/api/resume/skills', { skills })
   return data
 }
+
+export interface PaymentSession {
+  payment_id: string
+  confirmation_url: string
+  status: string
+}
+
+export async function createPaymentSession(): Promise<PaymentSession> {
+  const { data } = await api.post<PaymentSession>('/api/payments/create-session')
+  return data
+}

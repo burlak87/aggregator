@@ -823,7 +823,7 @@
         "Ожидаемый результат: после оплаты план обновляется до Premium"
       ],
       "dependencies": ["TASK-020"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-038",

@@ -63,6 +63,11 @@ func New(d Deps) *gin.Engine {
 	handler.NewUserHandler(repository.NewUserRepo(d.Pool), subRepo, authService).RegisterRoutes(engine)
 
 	if d.Config != nil {
+		paymentSvc := service.NewPaymentService(d.Config.YooKassa, subRepo)
+		handler.NewPaymentHandler(paymentSvc, authService).RegisterRoutes(engine)
+	}
+
+	if d.Config != nil {
 		aiClient := provider.NewAIClient(provider.AIConfig{
 			GeminiAPIKey: d.Config.GeminiAPIKey,
 			GroqAPIKey:   d.Config.GroqAPIKey,

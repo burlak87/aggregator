@@ -599,3 +599,18 @@
 - `ProfileView.vue` (вместо заглушки): карточка пользователя с бейджем плана; drag-and-drop + выбор файла (PDF/DOCX) загрузки резюме с обработкой 422; редактируемый список навыков (добавить/удалить/сохранить); тумблеры уведомлений (weekly/status/follow-up) с оптимистичным обновлением и откатом.
 **Тесты:** `npm run build` — ProfileView компилируется, типы валидны; backend go build + handler-тесты зелёные.
 **Коммиты:** «feat: страница профиля, загрузка резюме и правка навыков (TASK-035)».
+
+### 2026-06-22 — TASK-037: Платёжная интеграция Premium (ЮKassa)
+**Статус:** done
+**Что сделано:**
+- `config.YooKassaConfig` (ShopID/SecretKey/цена/валюта/return_url/период) из ENV; `.env.example` дополнен.
+- `service.PaymentService`: `CreateSession` → POST `/v3/payments` (Basic-auth, Idempotence-Key, metadata.user_id) → confirmation_url; `HandleWebhook` → на `payment.succeeded`+status `succeeded` выдаёт premium через `SubscriptionRepo.SetPlan` с expires_at = now+период. apiBase/client инъектируются.
+- `handler.PaymentHandler`: `POST /api/payments/create-session` (RequireAuth), `POST /api/payments/webhook` (без auth). Зарегистрирован при наличии Config.
+- Фронт: `createPaymentSession` + кнопка «Перейти на Premium» в ProfileView с редиректом на оплату.
+**Тесты:** unit — CreateSession (httptest: basic-auth, idempotence, confirmation_url), not-configured, webhook игнор pending, ошибка без user_id. Integration (БД 5434) — webhook succeeded переводит план free→premium с будущим expires_at: PASS. `npm run build` ок.
+**Выбор провайдера:** пользователь выбрал ЮMoney/ЮKassa (СНГ-фокус).
+**Коммиты:** «feat: платёжная интеграция Premium через ЮKassa (TASK-037)».
+
+### 2026-06-22 — TASK-038 и TASK-049: отложены по решению пользователя
+- TASK-038 (массовые отклики через Chromedp на hh.ru) — пропущено: нарушает ToS площадок, не тестируется без реальных аккаунтов. Остаётся pending.
+- TASK-049 (парсеры rabota.ru/SuperJob/Avito/zarplata) — пропущено: CSS-селекторы нельзя проверить без живого DOM. Остаётся pending до доступа к источникам.

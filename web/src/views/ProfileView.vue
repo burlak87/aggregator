@@ -7,6 +7,7 @@ import {
   fetchResume,
   uploadResume,
   updateResumeSkills,
+  createPaymentSession,
   type UserProfile,
   type NotificationSettings,
   type ResumeInfo,
@@ -109,6 +110,22 @@ async function saveSkills() {
     savingSkills.value = false
   }
 }
+
+const upgrading = ref(false)
+const upgradeError = ref('')
+
+async function upgrade() {
+  upgrading.value = true
+  upgradeError.value = ''
+  try {
+    const session = await createPaymentSession()
+    window.location.href = session.confirmation_url // редирект на оплату ЮKassa
+  } catch (e: any) {
+    upgradeError.value =
+      e?.response?.status === 503 ? 'Оплата временно недоступна' : 'Не удалось начать оплату'
+    upgrading.value = false
+  }
+}
 </script>
 
 <template>
@@ -142,6 +159,16 @@ async function saveSkills() {
           >
             {{ profile.plan === 'premium' ? 'Premium' : 'Free' }}
           </span>
+        </div>
+        <div v-if="profile.plan !== 'premium'" class="mt-4">
+          <button
+            class="px-4 py-2 rounded bg-amber-500 text-white font-medium disabled:opacity-50"
+            :disabled="upgrading"
+            @click="upgrade"
+          >
+            {{ upgrading ? 'Переход к оплате…' : 'Перейти на Premium' }}
+          </button>
+          <p v-if="upgradeError" class="text-red-500 mt-2 text-sm">{{ upgradeError }}</p>
         </div>
       </div>
 
