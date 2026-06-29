@@ -635,3 +635,6 @@
 **Тесты:** card_samples_test.go (+gorodrabot/belmeta/enbek, проверка уникальности URL), nextdata_test.go (arc.dev 30, remote.co 50). Все зелёные.
 **Долг:** wellfound (Apollo-кэш сложной формы + антибот при live), golangprojects (ждёт пересохранения), geeklink (ERROR 520 на стороне сайта).
 **Коммиты:** «feat: SPA-парсер __NEXT_DATA__ для arc.dev/remote.co (TASK-056)».
+
+### 2026-06-29 — TASK-056: golangprojects.com
+**Статус:** добавлен. CardSources-конфиг (List `a[href*='/golang-go-job-']`, Title `b`, URLSel `:self`). В ParseCards добавлена поддержка URLSel ":self" — ссылка из атрибута самого элемента карточки (карточка = `<a>`). Тест: 40 вакансий, уникальные URL. Миграция 000016. Остаток долга TASK-056: wellfound, geeklink (520).

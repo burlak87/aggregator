@@ -160,6 +160,14 @@ var CardSources = map[string]*CardConfig{
 		Title:     ".title a.stretched",
 		Salary:    ".price",
 	},
+	"golangprojects": {
+		Name:      "golangprojects.com",
+		BaseURL:   "https://www.golangprojects.com",
+		SearchURL: func(s string) string { return "https://www.golangprojects.com/" },
+		List:      "a[href*='/golang-go-job-']",
+		Title:     "b",
+		URLSel:    ":self", // карточка и есть ссылка <a>
+	},
 }
 
 func NewCardParser(name string) (*CardConfig, error) {
@@ -201,7 +209,14 @@ func ParseCards(html string, c *CardConfig) ([]repository.Job, error) {
 		if title == "" {
 			return // не карточка вакансии — пропускаем
 		}
-		href, _ := card.Find(urlSel).First().Attr(urlAttr)
+		// URLSel ":self" — ссылка берётся из атрибута самого элемента карточки
+		// (когда карточка и есть <a>, как на golangprojects).
+		var href string
+		if urlSel == ":self" {
+			href, _ = card.Attr(urlAttr)
+		} else {
+			href, _ = card.Find(urlSel).First().Attr(urlAttr)
+		}
 		href = c.resolveURL(strings.TrimSpace(href))
 		if href == "" {
 			return

@@ -44,7 +44,7 @@
 | `belmeta.html`        | https://belmeta.com/vacansii?q=golang | ✅ ГОТОВО (JS-список, в DOM 2 карточки; конфиг+тест) |
 | `enbek_kz.html`       | https://enbek.kz/ru/search/vacancy?prof=golang+developer | ✅ ГОТОВО (Livewire, в DOM 2 карточки; конфиг+тест) |
 | `golang_cafe.html`    | (добавлен пользователем) | ↩️ оставлен на RSS (Tailwind-классы нестабильны для CSS) |
-| `golangprojects.html` | https://www.golangprojects.com/ | ⏳ ждёт пересохранения (листинг на главной) |
+| `golangprojects.html` | https://www.golangprojects.com/ | ✅ ГОТОВО (40 вакансий, конфиг+тест, URLSel `:self`) |
 | `geeklink.html`       | https://geeklink.io/job-category/golang-razrabotchik/ | ⛔ снова ERROR 520 (Cloudflare) — повторить позже |
 
 ### Эти два — НЕ пересохранять (выкинуть из списка)

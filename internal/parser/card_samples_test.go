@@ -28,6 +28,7 @@ func TestParseCardsOnSamples(t *testing.T) {
 		// belmeta и enbek рендерят список через JS — в сохранённом DOM по 2 карточки
 		{"belmeta.html", "belmeta", 2},
 		{"enbek_kz.html", "enbek_kz", 2},
+		{"golangprojects.html", "golangprojects", 10},
 	}
 
 	for _, tc := range cases {
