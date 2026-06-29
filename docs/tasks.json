@@ -1107,7 +1107,7 @@
       "category": "functional",
       "priority": "medium",
       "description": "Парсеры дополнительных СНГ-источников: rabota.ru, SuperJob, Avito Работа, зарплата.ру",
-      "notes": "README перечисляет эти источники как приоритетные для СНГ-рынка. TASK-029 покрывает Habr/Getmatch/Geekjob. Этот таск — следующая волна источников.",
+      "notes": "README перечисляет эти источники как приоритетные для СНГ-рынка. TASK-029 покрывает Habr/Getmatch/Geekjob. Реализовано через parser.CardSources (selectors из docs/samples, тесты в card_samples_test.go): rabota.ru, superjob.ru, zarplata.ru. Avito отдаёт антибот-страницу (captcha) — перенесён в TASK-057.",
       "acceptance_criteria": [
         "Реализованы конфигурации SourceConfig с CSS-селекторами для: rabota.ru, superjob.ru, avito.ru/rabota, zarplata.ru",
         "Каждый источник добавлен в ConfigParserService() как отдельная запись",
@@ -1121,7 +1121,7 @@
         "Ожидаемый результат: вакансии с 3+ новых источников появляются в БД"
       ],
       "dependencies": ["TASK-029"],
-      "status": "pending"
+      "status": "done"
     },
 
     {
@@ -1268,7 +1268,7 @@
         "Ожидаемый результат: RSS-источники из README парсятся"
       ],
       "dependencies": ["TASK-051"],
-      "status": "pending"
+      "status": "done"
     },
 
     {
@@ -1276,7 +1276,7 @@
       "category": "functional",
       "priority": "medium",
       "description": "HTML-источники вакансий из README по CSS-селекторам (тип web_scraping)",
-      "notes": "Группировка по типу парсера. Все эти борды берутся конфигурируемым WebScraping (Colly с авто-fallback на Playwright для SPA — единый code path). От пользователя на каждый сайт нужны: URL страницы поиска, ListSelector карточки и селекторы полей title/company/salary/url (для url — Attr='href'). Быстрее всего — сохранённый HTML страницы поиска, из него селекторы выводятся автоматически. Arc.dev/Wellfound — SPA, потребуют Playwright-ветку.",
+      "notes": "Группировка по типу парсера. РЕАЛИЗОВАНО через parser.CardSources + card_samples_test.go (селекторы из docs/samples): work.ua, rabota.by, praca.by, jobs.devby.io (rabota.ru/superjob/zarplata — в TASK-049). olx.ua — селекторы валидны, но по golang выдаёт книги маркетплейса, заведён is_active=false. ОСТАЛОСЬ: arc.dev/remote.co/wellfound — SPA на Next.js, данные в __NEXT_DATA__, нужен JSON-парсер (не CSS). Пересохранить с правильным URL: aidoos, krop, belmeta, enbek.kz, gorodrabot.kz, golangprojects, geeklink (вели на 404/лендинг).",
       "sites": [
         "work.ua (cis)",
         "OLX.ua (cis)",
@@ -1327,7 +1327,8 @@
         "Gun.io — закрытая фриланс-площадка",
         "CloudDevs — агентство, публичного борда нет",
         "Braintrust — GraphQL API + антибот",
-        "X-Team — агентство, публичного листинга вакансий нет"
+        "X-Team — агентство, публичного листинга вакансий нет",
+        "Avito Работа — антибот-страница (captcha/«Доступ ограничен»), перенесён из TASK-049"
       ],
       "acceptance_criteria": [
         "По каждому сайту задокументировано: есть ли официальный API, его условия и стоимость",

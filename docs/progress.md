@@ -614,3 +614,14 @@
 ### 2026-06-22 — TASK-038 и TASK-049: отложены по решению пользователя
 - TASK-038 (массовые отклики через Chromedp на hh.ru) — пропущено: нарушает ToS площадок, не тестируется без реальных аккаунтов. Остаётся pending.
 - TASK-049 (парсеры rabota.ru/SuperJob/Avito/zarplata) — пропущено: CSS-селекторы нельзя проверить без живого DOM. Остаётся pending до доступа к источникам.
+
+### 2026-06-29 — TASK-055/049/056: RSS-источники + HTML-парсеры по образцам
+**Статус:** TASK-055 done, TASK-049 done, TASK-056 частично (CSS-сайты готовы; SPA — остаток)
+**Что сделано:**
+- RSS (TASK-055): миграция 000012 — weworkremotely.com, jobspresso.co, remoteok.com (active), golang.cafe (inactive, стабильный 429). Воркер уже обрабатывает type='rss' через FetchRSS. Live-проверка: WeWorkRemotely 21, Jobspresso 10, RemoteOK 100 (ротация UA пробила 403).
+- HTML-источники: добавлены конфиги в parser.CardSources с селекторами, выведенными из docs/samples. hh-движок (zarplata.ru, rabota.by) — через стабильные data-qa. Миграция 000013 заводит источники (воркер парсит по cardConfigByName).
+- TASK-049 done: rabota.ru, superjob.ru, zarplata.ru (avito → антибот, перенесён в TASK-057).
+- TASK-056 частично: work.ua, rabota.by, praca.by, jobs.devby.io готовы; olx.ua is_active=false (по golang выдаёт книги).
+**Тесты:** card_samples_test.go прогоняет ParseCards на сохранённых образцах (skip без файла): superjob 23, zarplata 29, rabota.by 50, praca 20, jobs.devby 6, rabota.ru 3, work.ua 2, olx 3 — все с непустыми title/url.
+**Анализ образцов:** таблица итогов в docs/samples/README.md. Ошибки/404: belmeta, enbek.kz, gorodrabot.kz, golangprojects, geeklink. Лендинги (не та страница): aidoos, krop. Антибот: avito. SPA (нужен __NEXT_DATA__): arc.dev, remote.co, wellfound.
+**Коммиты:** «feat: HTML-парсеры СНГ-источников по образцам + RSS (TASK-049/055/056)».

@@ -55,6 +55,83 @@ var CardSources = map[string]*CardConfig{
 		Company:   ".b-vacancy-card__company",
 		Salary:    ".b-vacancy-card__salary",
 	},
+
+	// --- TASK-049 / TASK-056: источники, селекторы которых выведены из
+	// сохранённых образцов docs/samples (см. card_samples_test.go). ---
+
+	"superjob": {
+		Name:      "superjob.ru",
+		BaseURL:   "https://russia.superjob.ru",
+		SearchURL: func(s string) string { return "https://russia.superjob.ru/vacancy/search/?keywords=" + url.QueryEscape(s) },
+		List:      "[class*='f-test-vacancy-item-']",
+		Title:     "a[href*='/vakansii/']",
+		Company:   ".f-test-text-vacancy-item-company-name",
+		Salary:    ".f-test-text-company-item-salary",
+	},
+	"rabota_ru": {
+		Name:      "rabota.ru",
+		BaseURL:   "https://www.rabota.ru",
+		SearchURL: func(s string) string { return "https://www.rabota.ru/vacancy?query=" + url.QueryEscape(s) },
+		List:      ".vacancy-preview-card",
+		Title:     ".vacancy-preview-card__title",
+		URLSel:    "a[href*='/vacancy/']",
+		Company:   ".vacancy-preview-card__company-name",
+		Salary:    ".vacancy-preview-card__salary",
+	},
+	// zarplata.ru и rabota.by работают на движке hh (magritte) — классы хешированы,
+	// поэтому используем стабильные data-qa атрибуты.
+	"zarplata": {
+		Name:      "zarplata.ru",
+		BaseURL:   "https://www.zarplata.ru",
+		SearchURL: func(s string) string { return "https://www.zarplata.ru/vacancies?text=" + url.QueryEscape(s) },
+		List:      "[data-qa='vacancy-serp__vacancy'], [data-qa='serp-item']",
+		Title:     "[data-qa='serp-item__title'], [data-qa='vacancy-serp__vacancy-title']",
+		Company:   "[data-qa='vacancy-serp__vacancy-employer']",
+		Salary:    "[data-qa='vacancy-serp__vacancy-compensation']",
+	},
+	"rabota_by": {
+		Name:      "rabota.by",
+		BaseURL:   "https://rabota.by",
+		SearchURL: func(s string) string { return "https://rabota.by/search/vacancy?text=" + url.QueryEscape(s) },
+		List:      "[data-qa='vacancy-serp__vacancy'], [data-qa='serp-item']",
+		Title:     "[data-qa='serp-item__title'], [data-qa='vacancy-serp__vacancy-title']",
+		Company:   "[data-qa='vacancy-serp__vacancy-employer']",
+		Salary:    "[data-qa='vacancy-serp__vacancy-compensation']",
+	},
+	"work_ua": {
+		Name:      "work.ua",
+		BaseURL:   "https://www.work.ua",
+		SearchURL: func(s string) string { return "https://www.work.ua/jobs-" + url.QueryEscape(s) + "/" },
+		List:      ".job-link",
+		Title:     "h2 a",
+		Company:   ".strong-600",
+	},
+	"olx_ua": {
+		Name:      "olx.ua",
+		BaseURL:   "https://www.olx.ua",
+		SearchURL: func(s string) string { return "https://www.olx.ua/uk/rabota/q-" + url.QueryEscape(s) + "/" },
+		List:      "[data-cy='l-card'], .jobs-ad-card",
+		Title:     "h4, h6",
+		URLSel:    "a[href*='/d/']",
+	},
+	"praca_by": {
+		Name:      "praca.by",
+		BaseURL:   "https://praca.by",
+		SearchURL: func(s string) string { return "https://praca.by/search/vacancies/?query=" + url.QueryEscape(s) },
+		List:      ".vac-small",
+		Title:     ".vac-small__title-link",
+		Salary:    ".vac-small__salary",
+	},
+	"jobs_devby": {
+		Name:      "jobs.devby.io",
+		BaseURL:   "https://jobs.devby.io",
+		SearchURL: func(s string) string { return "https://jobs.devby.io/?search=" + url.QueryEscape(s) },
+		List:      ".vacancies-list-item",
+		Title:     ".vacancies-list-item__position",
+		URLSel:    "a[href*='/vacancies/']",
+		Company:   ".vacancies-list-item__company",
+		Salary:    ".vacancies-list-item__salary",
+	},
 }
 
 func NewCardParser(name string) (*CardConfig, error) {
