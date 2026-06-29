@@ -1249,14 +1249,12 @@
       "category": "functional",
       "priority": "medium",
       "description": "RSS-источники вакансий из README (тип vacancy_rss)",
-      "notes": "Группировка по типу парсера. Эти источники публикуют RSS/Atom-ленты — подключаются через готовый RSSParser (TASK-051). От пользователя нужен только URL ленты на каждый сайт; селекторы не требуются. Если у сайта реально нет RSS — источник переносится в TASK-056.",
+      "notes": "Группировка по типу парсера. Источники публикуют RSS/Atom-ленты — подключаются через готовый RSSParser (TASK-051). Ленты проверены вживую 2026-06-29. Remote.co и jobs.devby.io рабочего публичного RSS не имеют — перенесены в TASK-056.",
       "sites": [
-        "We Work Remotely — https://weworkremotely.com/remote-jobs.rss",
-        "Remote OK — https://remoteok.com/remote-jobs.rss",
-        "Jobspresso — https://jobspresso.co/?feed=job_feed",
-        "Remote.co — лента раздела developer (уточнить URL)",
-        "Golang Cafe — golang.cafe RSS (уточнить URL)",
-        "Jobs.dev.by — RSS-лента (уточнить URL)"
+        "We Work Remotely — https://weworkremotely.com/remote-jobs.rss (ПРОВЕРЕНО: 15 элементов); бэкенд: https://weworkremotely.com/categories/remote-back-end-programming-jobs.rss",
+        "Jobspresso — https://jobspresso.co/?feed=job_feed (ПРОВЕРЕНО: 13 элементов)",
+        "Remote OK — https://remoteok.com/remote-golang-jobs.rss (фид реальный, но 403 ботам — нужна ротация User-Agent из TASK-046)",
+        "Golang Cafe — https://golang.cafe/golang-developer-jobs.rss (вероятный URL, при проверке 429 — подтвердить при парсинге)"
       ],
       "acceptance_criteria": [
         "Для каждого сайта заведена запись SourceConfig с Platform='vacancy_rss' и URL рабочей ленты",
@@ -1287,6 +1285,8 @@
         "Praca.by (cis)",
         "GorodRabot.kz (cis)",
         "Enbek.kz (cis)",
+        "Remote.co (global, перенесён из TASK-055 — нет RSS)",
+        "jobs.devby.io (cis, перенесён из TASK-055 — нет RSS)",
         "Golang Projects (global)",
         "Krop (global)",
         "Geeklink (global)",
