@@ -22,6 +22,7 @@ type CardConfig struct {
 	URLAttr   string // атрибут ссылки (по умолчанию href)
 	Company   string // селектор компании (опционально)
 	Salary    string // селектор зарплаты (опционально)
+	KeepQuery bool   // не срезать query-параметры из URL (когда id передаётся в ?id=)
 }
 
 // CardSources — реестр конфигов СНГ-источников (CSS-парсинг статической выдачи).
@@ -132,6 +133,33 @@ var CardSources = map[string]*CardConfig{
 		Company:   ".vacancies-list-item__company",
 		Salary:    ".vacancies-list-item__salary",
 	},
+	"gorodrabot_kz": {
+		Name:      "gorodrabot.kz",
+		BaseURL:   "https://gorodrabot.kz",
+		SearchURL: func(s string) string { return "https://kazahstan.gorodrabot.kz/" + url.PathEscape(s) },
+		List:      ".vacancy.snippet",
+		Title:     ".snippet__title-link",
+		Company:   ".snippet__meta-item_company",
+		Salary:    ".snippet__salary",
+	},
+	"belmeta": {
+		Name:      "belmeta.com",
+		BaseURL:   "https://belmeta.com",
+		SearchURL: func(s string) string { return "https://belmeta.com/vacansii?q=" + url.QueryEscape(s) },
+		List:      "article.job",
+		Title:     "a.job-title",
+		Company:   ".job-data.company",
+		Salary:    ".job-data.salary",
+		KeepQuery: true, // belmeta ссылается через /jobdesc?id=<n>
+	},
+	"enbek_kz": {
+		Name:      "enbek.kz",
+		BaseURL:   "https://enbek.kz",
+		SearchURL: func(s string) string { return "https://enbek.kz/ru/search/vacancy?prof=" + url.QueryEscape(s) },
+		List:      ".item-list",
+		Title:     ".title a.stretched",
+		Salary:    ".price",
+	},
 }
 
 func NewCardParser(name string) (*CardConfig, error) {
@@ -205,8 +233,10 @@ func (c *CardConfig) resolveURL(href string) string {
 	if strings.HasPrefix(href, "/") {
 		href = c.BaseURL + href
 	}
-	if i := strings.IndexByte(href, '?'); i > 0 {
-		href = href[:i]
+	if !c.KeepQuery {
+		if i := strings.IndexByte(href, '?'); i > 0 {
+			href = href[:i]
+		}
 	}
 	return href
 }

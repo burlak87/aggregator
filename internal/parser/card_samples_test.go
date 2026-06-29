@@ -24,6 +24,10 @@ func TestParseCardsOnSamples(t *testing.T) {
 		{"praca_by.html", "praca_by", 3},
 		{"jobs_devby.html", "jobs_devby", 3},
 		{"olx_ua.html", "olx_ua", 1},
+		{"gorodrabot_kz.html", "gorodrabot_kz", 5},
+		// belmeta и enbek рендерят список через JS — в сохранённом DOM по 2 карточки
+		{"belmeta.html", "belmeta", 2},
+		{"enbek_kz.html", "enbek_kz", 2},
 	}
 
 	for _, tc := range cases {
@@ -46,11 +50,16 @@ func TestParseCardsOnSamples(t *testing.T) {
 				t.Fatalf("%s: извлечено %d карточек, ожидалось >= %d", tc.source, len(jobs), tc.minJob)
 			}
 
-			// у каждой карточки должны быть непустые title и url
+			// у каждой карточки должны быть непустые title и url, url уникальны
+			seen := map[string]bool{}
 			for i, j := range jobs {
 				if j.Title == "" || j.URL == "" {
 					t.Errorf("%s[%d]: пустой title/url: %+v", tc.source, i, j)
 				}
+				if seen[j.URL] {
+					t.Errorf("%s: дублирующийся url %s — селектор ссылки теряет id", tc.source, j.URL)
+				}
+				seen[j.URL] = true
 			}
 			t.Logf("%s: %d карточек, пример: %q -> %s", tc.source, len(jobs), jobs[0].Title, jobs[0].URL)
 		})

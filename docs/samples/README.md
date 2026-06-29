@@ -38,13 +38,14 @@
 Если URL ниже всё равно даёт 404 — **открой главную сайта, введи `golang` в поиск
 и скопируй URL из адресной строки результатов**, это самый надёжный путь.
 
-| Файл | Исправленный URL | Примечание |
-|------|------------------|------------|
-| `golangprojects.html` | https://www.golangprojects.com/ | листинг прямо на главной (проверено) |
-| `gorodrabot_kz.html`  | https://gorodrabot.kz/?q=golang | старый `/golang` даёт 404 |
-| `belmeta.html`        | https://belmeta.com/?q=golang | если 404 — поиск через форму на главной |
-| `enbek_kz.html`       | https://enbek.kz/ru/search/vacancy?query=golang | портал РК, поиск на `/ru/search/vacancy` |
-| `geeklink.html`       | https://geeklink.io/job-category/golang-razrabotchik/ | была ошибка 520 (Cloudflare) — просто повтори позже |
+| Файл | Исправленный URL | Статус |
+|------|------------------|--------|
+| `gorodrabot_kz.html`  | https://kazahstan.gorodrabot.kz/golang_developer | ✅ ГОТОВО (145 вакансий, конфиг+тест) |
+| `belmeta.html`        | https://belmeta.com/vacansii?q=golang | ✅ ГОТОВО (JS-список, в DOM 2 карточки; конфиг+тест) |
+| `enbek_kz.html`       | https://enbek.kz/ru/search/vacancy?prof=golang+developer | ✅ ГОТОВО (Livewire, в DOM 2 карточки; конфиг+тест) |
+| `golang_cafe.html`    | (добавлен пользователем) | ↩️ оставлен на RSS (Tailwind-классы нестабильны для CSS) |
+| `golangprojects.html` | https://www.golangprojects.com/ | ⏳ ждёт пересохранения (листинг на главной) |
+| `geeklink.html`       | https://geeklink.io/job-category/golang-razrabotchik/ | ⛔ снова ERROR 520 (Cloudflare) — повторить позже |
 
 ### Эти два — НЕ пересохранять (выкинуть из списка)
 | Сайт | Почему |
