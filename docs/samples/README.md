@@ -1,5 +1,36 @@
 # Образцы HTML страниц поиска для парсеров (TASK-049 / TASK-056)
 
+## Итоги анализа сохранённых файлов (2026-06-29)
+
+| Файл | Размер | Статус | Вывод |
+|------|--------|--------|-------|
+| `superjob.html`     | 562K | ✅ годен | Карточки `f-test-vacancy-item-*` (стабильные test-атрибуты) |
+| `rabota_ru.html`    | 674K | ✅ годен | Реальная выдача, ссылки `/vacancy/...` |
+| `zarplata_ru.html`  | 1.8M | ✅ годен | ~130 карточек вакансий |
+| `rabota_by.html`    | 2.0M | ✅ годен | hh-движок, ~150 ссылок `/vacancy/<id>` |
+| `work_ua.html`      | 163K | ✅ годен | Выдача по `golang` |
+| `olx_ua.html`       | 374K | ✅ годен | Выдача по `golang` |
+| `praca_by.html`     | 366K | ✅ годен | Много карточек вакансий |
+| `jobs_devby.html`   | 75K  | ✅ годен | IT-вакансии Беларуси |
+| `arc_dev.html`      | 200K | ⚠️ SPA  | Next.js, данные в `__NEXT_DATA__` — нужен JSON-парсер, не CSS |
+| `remote_co.html`    | 405K | ⚠️ SPA  | Next.js, аналогично — JSON-парсер |
+| `wellfound.html`    | 393K | ⚠️ SPA  | Hydrated DOM, классы хешированы — нужен JSON/`__NEXT_DATA__` |
+| `avito.html`        | 1.6M | ⛔ антибот | Страница «Доступ ограничен» + captcha → в TASK-057 |
+| `aidoos.html`       | 265K | ⛔ не та страница | Лендинг AiDOOS, не поиск вакансий |
+| `krop.html`         | 50K  | ⛔ не та страница | Лендинг Krop Portfolio Builder, не поиск вакансий |
+| `belmeta.html`      | 36B  | ⛔ ошибка | «Страница не найдена» (404) |
+| `enbek_kz.html`     | 39B  | ⛔ ошибка | «Страница не найдена» (404) |
+| `gorodrabot_kz.html`| 39B  | ⛔ ошибка | «Страница не найдена» (404) |
+| `golangprojects.html`| 14B | ⛔ ошибка | «Page Not Found» (404) |
+| `geeklink.html`     | 9B   | ⛔ ошибка | «ERROR 520» (Cloudflare) |
+
+**Реализую сейчас (CSS-парсинг):** superjob, rabota.ru, zarplata.ru, rabota.by, work.ua, olx.ua, praca.by, jobs.dev.by.
+**Требуют JSON-парсера `__NEXT_DATA__` (отдельная задача):** arc.dev, remote.co, wellfound.
+**Нужно пересохранить (правильный URL поиска):** aidoos, krop, belmeta, enbek.kz, gorodrabot.kz, golangprojects, geeklink — открытые ссылки вели на 404/лендинг. Уточнённые URL ниже в таблице.
+**В TASK-057 (антибот):** avito.
+
+---
+
 Сюда нужно положить **сохранённый HTML страницы поиска по запросу `golang`** для каждого
 сайта. Из этих файлов я (Claude) выведу CSS-селекторы, напишу конфиги `SourceConfig`
 и юнит-тесты на этих же файлах — тебе не нужно работать с DevTools вручную.
