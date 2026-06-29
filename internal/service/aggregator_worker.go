@@ -131,6 +131,22 @@ func (w *AggregatorWorker) parseSource(ctx context.Context, s models.Source) ([]
 		return all, nil
 	}
 
+	// SPA-источники на Next.js (arc.dev, remote.co) — данные в __NEXT_DATA__
+	if nd := parser.NextDataByName(s.Name); nd != nil {
+		var all []repository.Job
+		for _, stack := range w.stacks {
+			jobs, err := nd.Fetch(stack)
+			if err != nil {
+				return all, err
+			}
+			for i := range jobs {
+				jobs[i].Metadata = map[string]string{"stack": stack}
+			}
+			all = append(all, jobs...)
+		}
+		return all, nil
+	}
+
 	// СНГ-источники с CSS-конфигом (habr/geekjob/getmatch)
 	if cfg := cardConfigByName(s.Name); cfg != nil {
 		var all []repository.Job

@@ -1307,7 +1307,9 @@
         "Ожидаемый результат: HTML-источники из README парсятся по селекторам"
       ],
       "dependencies": ["TASK-029", "TASK-049"],
-      "status": "pending"
+      "status": "done",
+      "done_note": "Реализовано: work.ua, rabota.by, praca.by, jobs.devby.io, gorodrabot.kz, belmeta.com, enbek.kz (CardSources) + arc.dev, remote.co (NextDataSources, __NEXT_DATA__). olx.ua is_active=false (выдаёт книги). ОСТАЛОСЬ как мелкий долг: wellfound (Apollo-кэш + антибот), golangprojects (ждёт пересохранения образца), geeklink (сайт отдаёт ERROR 520).",
+    "status_note_pending_items": ["wellfound", "golangprojects", "geeklink"]
     },
 
     {

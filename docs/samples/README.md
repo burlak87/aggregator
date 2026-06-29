@@ -25,7 +25,7 @@
 | `geeklink.html`     | 9B   | ⛔ ошибка | «ERROR 520» (Cloudflare) |
 
 **Реализую сейчас (CSS-парсинг):** superjob, rabota.ru, zarplata.ru, rabota.by, work.ua, olx.ua, praca.by, jobs.dev.by.
-**Требуют JSON-парсера `__NEXT_DATA__` (отдельная задача):** arc.dev, remote.co, wellfound.
+**JSON-парсер `__NEXT_DATA__` РЕАЛИЗОВАН (parser/nextdata.go):** arc.dev (30 вакансий), remote.co (50). wellfound — отложен (Apollo-кэш сложной формы + антибот при live-загрузке).
 **Нужно пересохранить (правильный URL поиска):** aidoos, krop, belmeta, enbek.kz, gorodrabot.kz, golangprojects, geeklink — открытые ссылки вели на 404/лендинг. Уточнённые URL ниже в таблице.
 **В TASK-057 (антибот):** avito.
 

@@ -625,3 +625,13 @@
 **Тесты:** card_samples_test.go прогоняет ParseCards на сохранённых образцах (skip без файла): superjob 23, zarplata 29, rabota.by 50, praca 20, jobs.devby 6, rabota.ru 3, work.ua 2, olx 3 — все с непустыми title/url.
 **Анализ образцов:** таблица итогов в docs/samples/README.md. Ошибки/404: belmeta, enbek.kz, gorodrabot.kz, golangprojects, geeklink. Лендинги (не та страница): aidoos, krop. Антибот: avito. SPA (нужен __NEXT_DATA__): arc.dev, remote.co, wellfound.
 **Коммиты:** «feat: HTML-парсеры СНГ-источников по образцам + RSS (TASK-049/055/056)».
+
+### 2026-06-29 — TASK-056: парсеры доп. СНГ + SPA (__NEXT_DATA__)
+**Статус:** done (мелкий долг: wellfound, golangprojects, geeklink)
+**Что сделано:**
+- CardSources: добавлены gorodrabot.kz, belmeta.com, enbek.kz (селекторы из пересохранённых образцов). belmeta — флаг KeepQuery (ссылка /jobdesc?id=). Миграция 000014.
+- nextdata.go: парсер SPA-сайтов на Next.js из `__NEXT_DATA__` — ParseArcDev (30 вакансий: title/url/company/published) и ParseRemoteCo (50: + salary). Реестр NextDataSources, диспетч в aggregator_worker.parseSource через NextDataByName. Миграция 000015 (arc.dev, remote.co; global).
+- golang.cafe оставлен на RSS (Tailwind-классы нестабильны для CSS).
+**Тесты:** card_samples_test.go (+gorodrabot/belmeta/enbek, проверка уникальности URL), nextdata_test.go (arc.dev 30, remote.co 50). Все зелёные.
+**Долг:** wellfound (Apollo-кэш сложной формы + антибот при live), golangprojects (ждёт пересохранения), geeklink (ERROR 520 на стороне сайта).
+**Коммиты:** «feat: SPA-парсер __NEXT_DATA__ для arc.dev/remote.co (TASK-056)».
