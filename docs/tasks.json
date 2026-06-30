@@ -823,7 +823,9 @@
         "Ожидаемый результат: после оплаты план обновляется до Premium"
       ],
       "dependencies": ["TASK-020"],
-      "status": "done"
+      "status": "partial",
+      "partial_note": "Реализовано: POST /api/payments/create-session (реальный вызов ЮKassa /v3/payments), webhook payment.succeeded -> SetPlan(premium, expires=now+period), фронт ProfileView -> redirect на confirmation_url. НЕ ЗАКРЫТО: (1) критерий #4 'автопродление или уведомление об истечении' не реализован — нет ни renewal, ни нотификации об expires_at; (2) БЕЗОПАСНОСТЬ: POST /api/payments/webhook не верифицирует подлинность (нет IP-allowlist ЮKassa, нет повторного GET /v3/payments/{id}) — любой может прислать поддельный {event:payment.succeeded, metadata.user_id} и получить Premium бесплатно. Нужна проверка источника webhook до выдачи плана.",
+      "status_was": "done"
     },
     {
       "id": "TASK-038",
@@ -1307,7 +1309,7 @@
         "Ожидаемый результат: HTML-источники из README парсятся по селекторам"
       ],
       "dependencies": ["TASK-029", "TASK-049"],
-      "status": "done",
+      "status": "partial",
       "done_note": "Реализовано: work.ua, rabota.by, praca.by, jobs.devby.io, gorodrabot.kz, belmeta.com, enbek.kz (CardSources) + arc.dev, remote.co (NextDataSources, __NEXT_DATA__). olx.ua is_active=false (выдаёт книги). ОСТАЛОСЬ как мелкий долг: wellfound (Apollo-кэш + антибот), golangprojects (ждёт пересохранения образца), geeklink (сайт отдаёт ERROR 520).",
     "status_note_pending_items": ["wellfound", "golangprojects", "geeklink"]
     },
