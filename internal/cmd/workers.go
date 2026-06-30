@@ -60,6 +60,7 @@ func RunWorkers(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, rdb
 
 	shadowWorker := service.NewShadowWorker(jobs)
 	digest := service.NewWeeklyDigest(users, jobs, queue, cfg.FrontendURL)
+	alerts := service.NewJobAlertService(users, repository.NewResumeRepo(pool), jobs, queue, rdb, cfg.FrontendURL, workerInt("ALERT_MATCH_THRESHOLD", 0))
 
 	maintInterval := workerDuration("WORKER_INTERVAL", time.Hour)
 	digestInterval := workerDuration("WEEKLY_DIGEST_INTERVAL", 7*24*time.Hour)
@@ -80,6 +81,14 @@ func RunWorkers(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, rdb
 				log.Printf("workers: shadow rescan: %v", err)
 			} else {
 				log.Printf("workers: shadow rescan marked %d", n)
+			}
+		}
+		// Триггерные алерты о свежих подходящих вакансиях (нужны Redis + SMTP).
+		if mailReady {
+			if n, err := alerts.RunOnce(ctx); err != nil {
+				log.Printf("workers: job alerts: %v", err)
+			} else if n > 0 {
+				log.Printf("workers: job alerts sent %d", n)
 			}
 		}
 	}
