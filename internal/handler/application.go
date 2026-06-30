@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
 	"log"
 	"net/http"
@@ -32,8 +33,36 @@ func (h *ApplicationHandler) RegisterRoutes(r gin.IRouter) {
 	g := r.Group("/api/applications", RequireAuth(h.auth))
 	g.POST("", h.create)
 	g.GET("", h.list)
+	g.GET("/export", h.export)
 	g.PATCH("/:id", h.updateStatus)
 	g.DELETE("/:id", h.delete)
+}
+
+// export отдаёт трекер откликов пользователя в CSV.
+func (h *ApplicationHandler) export(c *gin.Context) {
+	apps, err := h.repo.ListByUserWithVacancy(c.Request.Context(), c.GetString("user_id"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list applications"})
+		return
+	}
+
+	c.Header("Content-Disposition", `attachment; filename="applications.csv"`)
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	_, _ = c.Writer.Write([]byte{0xEF, 0xBB, 0xBF}) // BOM для Excel
+
+	w := csv.NewWriter(c.Writer)
+	_ = w.Write([]string{"Вакансия", "Компания", "Статус", "Отклик", "Обновлено", "Ссылка"})
+	for _, a := range apps {
+		_ = w.Write([]string{
+			a.VacancyTitle,
+			a.VacancyCompany,
+			a.Status,
+			a.AppliedAt.Format("2006-01-02"),
+			a.UpdatedAt.Format("2006-01-02"),
+			a.VacancyURL,
+		})
+	}
+	w.Flush()
 }
 
 type createApplicationRequest struct {
