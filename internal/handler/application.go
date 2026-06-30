@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"aggregator/internal/models"
@@ -34,8 +35,81 @@ func (h *ApplicationHandler) RegisterRoutes(r gin.IRouter) {
 	g.POST("", h.create)
 	g.GET("", h.list)
 	g.GET("/export", h.export)
+	g.GET("/calendar.ics", h.calendar)
 	g.PATCH("/:id", h.updateStatus)
+	g.PATCH("/:id/interview", h.setInterview)
 	g.DELETE("/:id", h.delete)
+}
+
+type setInterviewRequest struct {
+	InterviewAt string `json:"interview_at"` // RFC3339; пустая строка очищает дату
+}
+
+func (h *ApplicationHandler) setInterview(c *gin.Context) {
+	if !uuidRe.MatchString(c.Param("id")) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "application not found"})
+		return
+	}
+	var req setInterviewRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+		return
+	}
+
+	var at *time.Time
+	if s := strings.TrimSpace(req.InterviewAt); s != "" {
+		t, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "interview_at must be RFC3339"})
+			return
+		}
+		at = &t
+	}
+
+	found, err := h.repo.SetInterviewAt(c.Request.Context(), c.GetString("user_id"), c.Param("id"), at)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to set interview date"})
+		return
+	}
+	if !found {
+		c.JSON(http.StatusNotFound, gin.H{"error": "application not found"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"interview_at": req.InterviewAt})
+}
+
+// calendar отдаёт .ics с собеседованиями пользователя (отклики с interview_at).
+func (h *ApplicationHandler) calendar(c *gin.Context) {
+	apps, err := h.repo.ListByUserWithVacancy(c.Request.Context(), c.GetString("user_id"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list applications"})
+		return
+	}
+
+	events := make([]service.CalendarEvent, 0)
+	for _, a := range apps {
+		if a.InterviewAt == nil {
+			continue
+		}
+		summary := "Собеседование"
+		if a.VacancyCompany != "" {
+			summary += ": " + a.VacancyCompany
+		}
+		if a.VacancyTitle != "" {
+			summary += " — " + a.VacancyTitle
+		}
+		events = append(events, service.CalendarEvent{
+			UID:         a.ID + "@job-aggregator",
+			Start:       *a.InterviewAt,
+			DurationMin: 60,
+			Summary:     summary,
+			Description: "Отклик в трекере Job Aggregator",
+			URL:         a.VacancyURL,
+		})
+	}
+
+	c.Header("Content-Disposition", `attachment; filename="interviews.ics"`)
+	c.Data(http.StatusOK, "text/calendar; charset=utf-8", []byte(service.BuildICS(events)))
 }
 
 // export отдаёт трекер откликов пользователя в CSV.

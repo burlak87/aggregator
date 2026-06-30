@@ -12,14 +12,15 @@ const (
 )
 
 type Application struct {
-	ID        string    `json:"id"`
-	UserID    string    `json:"user_id"`
-	VacancyID string    `json:"vacancy_id"`
-	Status    string    `json:"status"`
-	Rank      int       `json:"rank"`
-	Notes     string    `json:"notes"`
-	AppliedAt time.Time `json:"applied_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID          string     `json:"id"`
+	UserID      string     `json:"user_id"`
+	VacancyID   string     `json:"vacancy_id"`
+	Status      string     `json:"status"`
+	Rank        int        `json:"rank"`
+	Notes       string     `json:"notes"`
+	AppliedAt   time.Time  `json:"applied_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	InterviewAt *time.Time `json:"interview_at,omitempty"` // дата собеседования (для календаря)
 }
 
 // ResumeRecord — строка таблицы resumes (персистентное резюме пользователя).

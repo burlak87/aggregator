@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"aggregator/internal/models"
 	"aggregator/pkg/db"
@@ -106,7 +107,7 @@ func (r *ApplicationRepo) GetByIDWithVacancy(ctx context.Context, userID, id str
 // компанией и ссылкой вакансии (JOIN vacancies).
 func (r *ApplicationRepo) ListByUserWithVacancy(ctx context.Context, userID string) ([]ApplicationView, error) {
 	rows, err := r.client.Query(ctx, `
-		SELECT a.id, a.user_id, a.vacancy_id, a.status, a.rank, a.notes, a.applied_at, a.updated_at,
+		SELECT a.id, a.user_id, a.vacancy_id, a.status, a.rank, a.notes, a.applied_at, a.updated_at, a.interview_at,
 		       v.title, v.company, v.url
 		FROM applications a
 		JOIN vacancies v ON v.id = a.vacancy_id
@@ -120,13 +121,25 @@ func (r *ApplicationRepo) ListByUserWithVacancy(ctx context.Context, userID stri
 	var views []ApplicationView
 	for rows.Next() {
 		var v ApplicationView
-		if err := rows.Scan(&v.ID, &v.UserID, &v.VacancyID, &v.Status, &v.Rank, &v.Notes, &v.AppliedAt, &v.UpdatedAt,
+		if err := rows.Scan(&v.ID, &v.UserID, &v.VacancyID, &v.Status, &v.Rank, &v.Notes, &v.AppliedAt, &v.UpdatedAt, &v.InterviewAt,
 			&v.VacancyTitle, &v.VacancyCompany, &v.VacancyURL); err != nil {
 			return nil, err
 		}
 		views = append(views, v)
 	}
 	return views, rows.Err()
+}
+
+// SetInterviewAt задаёт (или очищает при nil) дату собеседования для отклика
+// пользователя. Возвращает false, если отклик не найден или чужой.
+func (r *ApplicationRepo) SetInterviewAt(ctx context.Context, userID, id string, at *time.Time) (bool, error) {
+	tag, err := r.client.Exec(ctx, `
+		UPDATE applications SET interview_at = $1, updated_at = now()
+		WHERE id = $2::uuid AND user_id = $3::uuid`, at, id, userID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // UpdateStatus меняет статус отклика, принадлежащего пользователю, и пишет
