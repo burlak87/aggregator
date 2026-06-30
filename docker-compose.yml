@@ -54,7 +54,16 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       OAUTH_REDIRECT_BASE: ${OAUTH_REDIRECT_BASE:-http://localhost:8081}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      APP_URL: ${APP_URL:-http://localhost:8081}
       RESUME_STORAGE_PATH: /tmp/aggregator/resumes
+      # Фоновые воркеры и обогащение (Этап 0–2)
+      WORKER_INTERVAL: ${WORKER_INTERVAL:-1h}
+      WEEKLY_DIGEST_INTERVAL: ${WEEKLY_DIGEST_INTERVAL:-168h}
+      BACKFILL_BATCH: ${BACKFILL_BATCH:-100}
+      AGGREGATOR_MAX_DETAIL: ${AGGREGATOR_MAX_DETAIL:-200}
+      ALERT_MATCH_THRESHOLD: ${ALERT_MATCH_THRESHOLD:-60}
+      AI_ENRICH_SKILLS: ${AI_ENRICH_SKILLS:-0}
+      SHADOW_RESCAN: ${SHADOW_RESCAN:-0}
     ports:
       - "${APP_PORT:-8080}:8080"
     depends_on:
