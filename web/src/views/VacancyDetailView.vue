@@ -5,8 +5,10 @@ import {
   fetchVacancy,
   fetchMatch,
   addToTracker,
+  analyzeVacancy,
   type Vacancy,
   type SkillMatch,
+  type VacancyAnalysis,
 } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 
@@ -21,6 +23,10 @@ const match = ref<SkillMatch | null>(null)
 const matchError = ref('')
 
 const trackerMsg = ref('')
+
+const analysis = ref<VacancyAnalysis | null>(null)
+const analyzing = ref(false)
+const analyzeError = ref('')
 
 const salaryLabel = computed(() => {
   if (!vacancy.value) return ''
@@ -61,6 +67,24 @@ async function onAddToTracker() {
     const status = (e as { response?: { status?: number } })?.response?.status
     trackerMsg.value =
       status === 409 ? 'Уже в трекере' : status === 429 ? 'Достигнут лимит трекера' : 'Не удалось добавить'
+  }
+}
+
+async function onAnalyze() {
+  analyzeError.value = ''
+  analyzing.value = true
+  try {
+    analysis.value = await analyzeVacancy(String(route.params.id))
+  } catch (e: unknown) {
+    const status = (e as { response?: { status?: number } })?.response?.status
+    analyzeError.value =
+      status === 403
+        ? 'AI-анализ доступен на Premium'
+        : status === 503
+          ? 'AI не настроен на сервере'
+          : 'Не удалось выполнить AI-анализ'
+  } finally {
+    analyzing.value = false
   }
 }
 </script>
@@ -139,7 +163,45 @@ async function onAddToTracker() {
         >
           Добавить в трекер
         </button>
+        <button
+          v-if="auth.isAuthenticated"
+          :disabled="analyzing"
+          class="rounded-md border border-purple-400 text-purple-700 dark:text-purple-300 px-4 py-2 text-sm disabled:opacity-50"
+          @click="onAnalyze"
+        >
+          {{ analyzing ? 'AI-анализ…' : 'AI-анализ' }}
+        </button>
         <span v-if="trackerMsg" class="text-sm text-gray-500">{{ trackerMsg }}</span>
+      </div>
+
+      <!-- Результат AI-анализа вакансии -->
+      <div
+        v-if="analysis || analyzeError"
+        class="rounded-lg border border-purple-200 dark:border-purple-900 p-4"
+      >
+        <div class="font-semibold mb-2">AI-анализ вакансии</div>
+        <p v-if="analyzeError" class="text-sm text-amber-600 dark:text-amber-400">{{ analyzeError }}</p>
+        <template v-else-if="analysis">
+          <p v-if="analysis.raw" class="text-sm whitespace-pre-line">{{ analysis.raw }}</p>
+          <template v-else>
+            <p v-if="analysis.summary" class="text-sm mb-2">{{ analysis.summary }}</p>
+            <div class="text-sm">
+              <b>Соответствие резюме:</b>
+              <span class="text-blue-600 dark:text-blue-400"> {{ analysis.fit_score }}%</span>
+              <span v-if="analysis.fit_explanation"> — {{ analysis.fit_explanation }}</span>
+            </div>
+            <div v-if="analysis.required_level" class="text-sm">Уровень: {{ analysis.required_level }}</div>
+            <div v-if="analysis.pros?.length" class="text-sm mt-2">
+              Плюсы: <span class="text-green-600 dark:text-green-400">{{ analysis.pros.join('; ') }}</span>
+            </div>
+            <div v-if="analysis.red_flags?.length" class="text-sm">
+              Риски: <span class="text-amber-600 dark:text-amber-400">{{ analysis.red_flags.join('; ') }}</span>
+            </div>
+            <div v-if="analysis.missing_skills?.length" class="text-sm">
+              Не хватает: <span class="text-amber-600 dark:text-amber-400">{{ analysis.missing_skills.join(', ') }}</span>
+            </div>
+          </template>
+        </template>
       </div>
     </article>
   </section>

@@ -4,6 +4,9 @@ import {
   fetchApplications,
   updateApplicationStatus,
   deleteApplication,
+  downloadApplicationsCSV,
+  downloadInterviewsICS,
+  setInterviewDate,
   type Application,
   type ApplicationStatus,
 } from '@/api/client'
@@ -89,15 +92,64 @@ function formatDate(s: string) {
   const d = new Date(s)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('ru-RU')
 }
+
+async function exportCSV() {
+  try {
+    await downloadApplicationsCSV()
+  } catch {
+    error.value = 'Не удалось скачать CSV'
+  }
+}
+
+async function exportICS() {
+  try {
+    await downloadInterviewsICS()
+  } catch {
+    error.value = 'Не удалось скачать календарь'
+  }
+}
+
+// toLocalInput: ISO → значение для <input type="datetime-local"> (локальное время).
+function toLocalInput(iso?: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+async function onInterviewChange(app: Application, val: string) {
+  const iso = val ? new Date(val).toISOString() : ''
+  try {
+    await setInterviewDate(app.id, iso)
+    app.interview_at = iso || undefined
+  } catch {
+    error.value = 'Не удалось сохранить дату собеседования'
+  }
+}
 </script>
 
 <template>
   <section>
-    <div class="flex items-center justify-between mb-4 gap-3">
+    <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
       <h1 class="text-2xl font-bold">Трекер откликов</h1>
-      <span v-if="auth.isAuthenticated" class="text-sm text-gray-500">
-        Слотов: {{ usedSlots }} из {{ freeLimit }} (свободно {{ slotsLeft }})
-      </span>
+      <div v-if="auth.isAuthenticated" class="flex items-center gap-2 flex-wrap">
+        <span class="text-sm text-gray-500">
+          Слотов: {{ usedSlots }} из {{ freeLimit }} (свободно {{ slotsLeft }})
+        </span>
+        <button
+          class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm"
+          @click="exportCSV"
+        >
+          Экспорт CSV
+        </button>
+        <button
+          class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm"
+          @click="exportICS"
+        >
+          Календарь .ics
+        </button>
+      </div>
     </div>
 
     <p v-if="loading" class="text-gray-500">Загрузка…</p>
@@ -124,6 +176,15 @@ function formatDate(s: string) {
         >
           <div class="text-sm font-medium leading-tight">{{ app.vacancy_title }}</div>
           <div class="text-xs text-gray-500">{{ app.vacancy_company || '—' }}</div>
+          <div v-if="col.status === 'interview'" class="mt-1">
+            <label class="block text-[10px] uppercase text-gray-400">Собеседование</label>
+            <input
+              type="datetime-local"
+              :value="toLocalInput(app.interview_at)"
+              class="w-full text-[11px] rounded border border-gray-300 dark:border-gray-700 bg-transparent px-1 py-0.5"
+              @change="onInterviewChange(app, ($event.target as HTMLInputElement).value)"
+            />
+          </div>
           <div class="flex items-center justify-between mt-1">
             <span class="text-[11px] text-gray-400">{{ formatDate(app.applied_at) }}</span>
             <button

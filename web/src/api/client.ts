@@ -96,6 +96,7 @@ export interface Application {
   vacancy_id: string
   status: ApplicationStatus
   applied_at: string
+  interview_at?: string
   vacancy_title: string
   vacancy_company: string
   vacancy_url: string
@@ -119,6 +120,61 @@ export async function updateApplicationStatus(id: string, status: ApplicationSta
 
 export async function deleteApplication(id: string): Promise<void> {
   await api.delete(`/api/applications/${id}`)
+}
+
+export async function setInterviewDate(id: string, interviewAt: string): Promise<void> {
+  await api.patch(`/api/applications/${id}/interview`, { interview_at: interviewAt })
+}
+
+// downloadBlob скачивает защищённый ресурс (Bearer-токен добавляет interceptor)
+// и инициирует сохранение файла в браузере.
+async function downloadBlob(
+  url: string,
+  params: Record<string, string>,
+  filename: string,
+): Promise<void> {
+  const resp = await api.get(url, { params, responseType: 'blob' })
+  const blobUrl = URL.createObjectURL(resp.data as Blob)
+  const a = document.createElement('a')
+  a.href = blobUrl
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(blobUrl)
+}
+
+export function downloadAnalyticsExport(
+  format: 'csv' | 'pdf',
+  stack: string,
+  market: string,
+  period: string,
+): Promise<void> {
+  return downloadBlob('/api/analytics/export', { format, stack, market, period }, `analytics.${format}`)
+}
+
+export function downloadApplicationsCSV(): Promise<void> {
+  return downloadBlob('/api/applications/export', {}, 'applications.csv')
+}
+
+export function downloadInterviewsICS(): Promise<void> {
+  return downloadBlob('/api/applications/calendar.ics', {}, 'interviews.ics')
+}
+
+export interface VacancyAnalysis {
+  summary: string
+  pros: string[]
+  red_flags: string[]
+  required_level: string
+  fit_score: number
+  fit_explanation: string
+  missing_skills: string[]
+  raw?: string
+}
+
+export async function analyzeVacancy(id: string): Promise<VacancyAnalysis> {
+  const { data } = await api.post<VacancyAnalysis>(`/api/ai/vacancy/${id}/analyze`)
+  return data
 }
 
 export interface AuthTokens {
