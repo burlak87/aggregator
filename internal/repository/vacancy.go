@@ -399,6 +399,27 @@ func (r *JobRepo) ListWithoutDetails(ctx context.Context, source string, limit i
 	return scanJobs(rows)
 }
 
+// ListWithoutDetailsAll возвращает вакансии без описания по всем источникам,
+// у которых есть настоящая http-ссылка (а не urn-заглушка) — кандидаты на backfill.
+func (r *JobRepo) ListWithoutDetailsAll(ctx context.Context, limit int) ([]Job, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v
+		JOIN sources s ON s.id = v.source_id
+		WHERE v.description = '' AND v.url LIKE 'http%'
+		ORDER BY v.created_at DESC
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanJobs(rows)
+}
+
 func (r *JobRepo) ValidateKey(source, id string) error {
 	if source == "" || id == "" {
 		return fmt.Errorf("invalid key")

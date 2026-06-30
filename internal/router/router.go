@@ -51,7 +51,14 @@ func New(d Deps) *gin.Engine {
 		handler.CheckDailyLimit(d.Redis, subRepo, handler.DailyViewLimit()),
 	)
 
-	handler.NewApplicationHandler(repository.NewApplicationRepo(d.Pool), authService).RegisterRoutes(engine)
+	appRepo := repository.NewApplicationRepo(d.Pool)
+	var appNotifier *service.ApplicationNotifier
+	if d.Config != nil {
+		mailSender := service.NewSMTPSender(d.Config.SMTP)
+		mailQueue := service.NewMailQueue(d.Redis, mailSender)
+		appNotifier = service.NewApplicationNotifier(repository.NewUserRepo(d.Pool), appRepo, mailQueue, d.Config.FrontendURL)
+	}
+	handler.NewApplicationHandler(appRepo, authService, appNotifier).RegisterRoutes(engine)
 
 	resumeRepo := repository.NewResumeRepo(d.Pool)
 	handler.NewResumeHandler(resumeRepo, authService, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
@@ -74,7 +81,7 @@ func New(d Deps) *gin.Engine {
 			ProxyURL:     d.Config.ProxyURL,
 		})
 		aiFeatures := service.NewAIFeatures(aiClient)
-		handler.NewAIHandler(aiFeatures, jobRepo, resumeRepo, repository.NewApplicationRepo(d.Pool), authService, subRepo, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
+		handler.NewAIHandler(aiFeatures, jobRepo, resumeRepo, repository.NewApplicationRepo(d.Pool), authService, subRepo, d.Redis, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
 		handler.NewInterviewHandler(repository.NewInterviewRepo(d.Pool), aiFeatures, authService, subRepo).RegisterRoutes(engine)
 	}
 

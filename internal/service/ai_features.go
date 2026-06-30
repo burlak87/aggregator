@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -102,4 +103,104 @@ func (f *AIFeatures) AutoReply(ctx context.Context, incoming string) (string, er
 	system := "Ты — карьерный помощник. Пишешь вежливые профессиональные ответы на письма работодателей на русском. Возвращай только текст ответа."
 	user := "Сформулируй ответ на это письмо работодателя:\n\n" + incoming
 	return f.ai.Generate(ctx, system, user)
+}
+
+// VacancyAnalysis — структурированный AI-разбор вакансии.
+type VacancyAnalysis struct {
+	Summary        string   `json:"summary"`         // 1–2 предложения о сути вакансии
+	Pros           []string `json:"pros"`            // плюсы для соискателя
+	RedFlags       []string `json:"red_flags"`       // подозрительное/настораживающее
+	RequiredLevel  string   `json:"required_level"`  // junior | middle | senior | lead
+	FitScore       int      `json:"fit_score"`       // 0..100 — насколько подходит кандидат
+	FitExplanation string   `json:"fit_explanation"` // объяснение оценки совпадения
+	MissingSkills  []string `json:"missing_skills"`  // чего не хватает кандидату
+	Raw            string   `json:"raw,omitempty"`   // сырой ответ, если JSON не распарсился
+}
+
+const analyzeVacancySystem = `Ты — карьерный аналитик. Анализируешь вакансию для соискателя и возвращаешь СТРОГО JSON-объект (без markdown, без пояснений) со схемой:
+{"summary": string, "pros": [string], "red_flags": [string], "required_level": "junior|middle|senior|lead", "fit_score": число 0-100, "fit_explanation": string, "missing_skills": [string]}
+Пиши значения на русском. fit_score и missing_skills оценивай по навыкам кандидата; если резюме нет — fit_score=0, fit_explanation поясняет, что резюме не загружено.`
+
+// AnalyzeVacancy выполняет AI-разбор вакансии относительно резюме кандидата.
+func (f *AIFeatures) AnalyzeVacancy(ctx context.Context, resume *models.ResumeRecord, job *repository.Job) (VacancyAnalysis, error) {
+	user := fmt.Sprintf("Проанализируй вакансию для кандидата.\n\n%s\n%s", vacancySummary(job), resumeSummary(resume))
+	out, err := f.ai.Generate(ctx, analyzeVacancySystem, user)
+	if err != nil {
+		return VacancyAnalysis{}, err
+	}
+	return parseVacancyAnalysis(out), nil
+}
+
+// parseVacancyAnalysis извлекает JSON-объект из ответа LLM (best-effort).
+// При неудаче возвращает Raw с исходным текстом — чистая функция, тестируется без сети.
+func parseVacancyAnalysis(out string) VacancyAnalysis {
+	jsonStr := extractJSONObject(out)
+
+	var a VacancyAnalysis
+	if jsonStr == "" || json.Unmarshal([]byte(jsonStr), &a) != nil {
+		return VacancyAnalysis{Raw: strings.TrimSpace(out)}
+	}
+
+	if a.FitScore < 0 {
+		a.FitScore = 0
+	}
+	if a.FitScore > 100 {
+		a.FitScore = 100
+	}
+	return a
+}
+
+const extractSkillsSystem = `Ты извлекаешь технические навыки из текста вакансии. Верни СТРОГО JSON-массив строк с названиями навыков/технологий (например: ["Go","PostgreSQL","Docker"]). Без пояснений, без markdown. Максимум 15 навыков, без дубликатов.`
+
+// ExtractSkills извлекает список навыков из описания вакансии через LLM.
+// Используется как fallback, когда HTML-парсер не дал навыков.
+func (f *AIFeatures) ExtractSkills(ctx context.Context, title, description string) ([]string, error) {
+	desc := description
+	if len([]rune(desc)) > 3000 {
+		desc = string([]rune(desc)[:3000])
+	}
+	user := fmt.Sprintf("Вакансия: %s\n\nОписание:\n%s", title, desc)
+	out, err := f.ai.Generate(ctx, extractSkillsSystem, user)
+	if err != nil {
+		return nil, err
+	}
+	return parseSkillList(out), nil
+}
+
+// parseSkillList разбирает JSON-массив строк из ответа LLM (best-effort).
+func parseSkillList(out string) []string {
+	start := strings.IndexByte(out, '[')
+	end := strings.LastIndexByte(out, ']')
+	if start == -1 || end == -1 || end < start {
+		return nil
+	}
+
+	var raw []string
+	if json.Unmarshal([]byte(out[start:end+1]), &raw) != nil {
+		return nil
+	}
+
+	seen := make(map[string]bool, len(raw))
+	skills := make([]string, 0, len(raw))
+	for _, s := range raw {
+		s = strings.TrimSpace(s)
+		key := strings.ToLower(s)
+		if s == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		skills = append(skills, s)
+	}
+	return skills
+}
+
+// extractJSONObject вырезает подстроку от первой '{' до последней '}'
+// (LLM нередко оборачивает JSON в ```json ... ``` или добавляет текст вокруг).
+func extractJSONObject(s string) string {
+	start := strings.IndexByte(s, '{')
+	end := strings.LastIndexByte(s, '}')
+	if start == -1 || end == -1 || end < start {
+		return ""
+	}
+	return s[start : end+1]
 }

@@ -82,6 +82,7 @@ func TestAggregatorWorkerRunOnce(t *testing.T) {
 
 	worker := NewAggregatorWorker(jobRepo, sourceRepo, nil, []string{"golang"})
 	// подменяем источник hh на тестовое имя и инъектируем фейковые парсеры (без сети)
+	worker.DetailFetch = nil // тест проверяет parse+save+last_parsed_at, не сетевое обогащение
 	worker.HHSourceName = hhName
 	worker.HHParse = func(context.Context, string) ([]repository.Job, error) {
 		return []repository.Job{{Title: "Go Dev", URL: "https://hh.ru/vacancy/agg-1"}}, nil

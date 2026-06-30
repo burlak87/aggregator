@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -10,6 +11,10 @@ import (
 	"github.com/PuerkitoBio/goquery"
 )
 
+// ErrUnsupportedDetailSource — у домена нет специализированного разборщика.
+// FetchVacancyDetails в этом случае переходит на generic-извлечение.
+var ErrUnsupportedDetailSource = errors.New("unsupported detail source")
+
 // VacancyDetails — данные с детальной страницы вакансии.
 type VacancyDetails struct {
 	Description  string
@@ -18,14 +23,19 @@ type VacancyDetails struct {
 }
 
 // FetchVacancyDetails скачивает и разбирает детальную страницу вакансии.
-// При недоступной странице возвращает пустые поля и ошибку (без паники) —
-// запись в БД остаётся нетронутой.
+// Для известных доменов (hh.ru, career.habr.com) используется точный разборщик,
+// для остальных — generic best-effort. При недоступной странице возвращает
+// пустые поля и ошибку (без паники) — запись в БД остаётся нетронутой.
 func FetchVacancyDetails(vacancyURL string) (VacancyDetails, error) {
 	html, err := helpers.FetchWithColly(vacancyURL)
 	if err != nil {
 		return VacancyDetails{}, fmt.Errorf("fetch detail %s: %w", vacancyURL, err)
 	}
-	return ParseVacancyDetails(vacancyURL, html)
+	d, err := ParseVacancyDetails(vacancyURL, html)
+	if errors.Is(err, ErrUnsupportedDetailSource) {
+		return parseGenericDetails(html)
+	}
+	return d, err
 }
 
 // ParseVacancyDetails выбирает разборщик по домену вакансии.
@@ -36,8 +46,75 @@ func ParseVacancyDetails(vacancyURL, html string) (VacancyDetails, error) {
 	case strings.Contains(vacancyURL, "career.habr.com"):
 		return parseHabrDetails(html)
 	default:
-		return VacancyDetails{}, fmt.Errorf("unsupported detail source: %s", vacancyURL)
+		return VacancyDetails{}, fmt.Errorf("%w: %s", ErrUnsupportedDetailSource, vacancyURL)
 	}
+}
+
+// minGenericDescLen — минимальная длина текста контейнера, чтобы считать его
+// описанием (отсекаем меню/хлебные крошки).
+const minGenericDescLen = 120
+
+// genericContentSelectors — частые контейнеры описания вакансии.
+var genericContentSelectors = []string{
+	`[class*="vacancy-description"]`,
+	`[class*="job-description"]`,
+	`[class*="vacancy__description"]`,
+	`[itemprop="description"]`,
+	`[class*="description"]`,
+	`article`,
+	`main`,
+}
+
+var genericWSRe = regexp.MustCompile(`[ \t\x{00a0}\x{202f}]+`)
+var genericNLRe = regexp.MustCompile(`\n{3,}`)
+
+// parseGenericDetails — best-effort извлечение описания с произвольного сайта.
+// Сначала пробует типовые контейнеры с осмысленным текстом, затем чистые
+// meta-описания (og:description / description). Если ничего годного нет —
+// возвращает пустой результат (мусор намеренно не тащим).
+func parseGenericDetails(html string) (VacancyDetails, error) {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return VacancyDetails{}, err
+	}
+
+	var d VacancyDetails
+
+	for _, sel := range genericContentSelectors {
+		text := collapseGenericSpaces(doc.Find(sel).First().Text())
+		if len([]rune(text)) >= minGenericDescLen {
+			d.Description = clampRunes(text, 4000)
+			break
+		}
+	}
+
+	if d.Description == "" {
+		for _, sel := range []string{`meta[property="og:description"]`, `meta[name="description"]`} {
+			if v, ok := doc.Find(sel).First().Attr("content"); ok {
+				if v = strings.TrimSpace(v); len([]rune(v)) >= 40 {
+					d.Description = v
+					break
+				}
+			}
+		}
+	}
+
+	d.Requirements = extractRequirements(d.Description)
+	return d, nil
+}
+
+func collapseGenericSpaces(s string) string {
+	s = genericWSRe.ReplaceAllString(s, " ")
+	s = genericNLRe.ReplaceAllString(s, "\n\n")
+	return strings.TrimSpace(s)
+}
+
+func clampRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 func parseHHDetails(html string) (VacancyDetails, error) {

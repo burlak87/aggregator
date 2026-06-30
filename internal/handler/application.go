@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"context"
 	"errors"
+	"log"
 	"net/http"
+	"time"
 
 	"aggregator/internal/models"
 	"aggregator/internal/repository"
@@ -16,12 +19,13 @@ import (
 const FreeActiveLimit = 5
 
 type ApplicationHandler struct {
-	repo *repository.ApplicationRepo
-	auth *service.AuthService
+	repo     *repository.ApplicationRepo
+	auth     *service.AuthService
+	notifier *service.ApplicationNotifier // опционально: уведомления о смене статуса
 }
 
-func NewApplicationHandler(repo *repository.ApplicationRepo, auth *service.AuthService) *ApplicationHandler {
-	return &ApplicationHandler{repo: repo, auth: auth}
+func NewApplicationHandler(repo *repository.ApplicationRepo, auth *service.AuthService, notifier *service.ApplicationNotifier) *ApplicationHandler {
+	return &ApplicationHandler{repo: repo, auth: auth, notifier: notifier}
 }
 
 func (h *ApplicationHandler) RegisterRoutes(r gin.IRouter) {
@@ -134,6 +138,19 @@ func (h *ApplicationHandler) updateStatus(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "application not found"})
 		return
 	}
+
+	// Best-effort уведомление о смене статуса — вне HTTP-пути, чтобы не задерживать ответ.
+	if h.notifier != nil {
+		userID, appID, status := c.GetString("user_id"), c.Param("id"), req.Status
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if err := h.notifier.NotifyStatusChange(ctx, userID, appID, status); err != nil {
+				log.Printf("status notify: user=%s app=%s err=%v", userID, appID, err)
+			}
+		}()
+	}
+
 	c.JSON(http.StatusOK, gin.H{"status": req.Status})
 }
 

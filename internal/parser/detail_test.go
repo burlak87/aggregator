@@ -46,6 +46,52 @@ func TestParseVacancyDetailsUnsupported(t *testing.T) {
 	}
 }
 
+func TestParseGenericDetailsContainer(t *testing.T) {
+	html := `
+	<html><head><meta name="description" content="короткое мета"></head><body>
+	  <nav>Меню</nav>
+	  <div class="vacancy-description">Мы ищем Go-разработчика в команду платежей. Требования: опыт от 3 лет, знание PostgreSQL и Docker, понимание распределённых систем и очередей сообщений.</div>
+	</body></html>`
+
+	d, err := parseGenericDetails(html)
+	if err != nil {
+		t.Fatalf("parseGenericDetails: %v", err)
+	}
+	if d.Description == "" || len([]rune(d.Description)) < minGenericDescLen {
+		t.Errorf("ожидали извлечение описания из контейнера, получили %q", d.Description)
+	}
+	if d.Requirements == "" {
+		t.Errorf("ожидали выделение блока требований")
+	}
+}
+
+func TestParseGenericDetailsMetaFallback(t *testing.T) {
+	// Контейнеров нет — берём чистое og:description.
+	html := `<html><head>
+	  <meta property="og:description" content="Вакансия Go-разработчика: backend, микросервисы, gRPC.">
+	</head><body><nav>меню</nav></body></html>`
+
+	d, err := parseGenericDetails(html)
+	if err != nil {
+		t.Fatalf("parseGenericDetails: %v", err)
+	}
+	if d.Description != "Вакансия Go-разработчика: backend, микросервисы, gRPC." {
+		t.Errorf("ожидали og:description, получили %q", d.Description)
+	}
+}
+
+func TestParseGenericDetailsEmptyWhenJunk(t *testing.T) {
+	// Нет ни осмысленного контейнера, ни meta — мусор не тащим.
+	html := `<html><body><nav>меню</nav><footer>©</footer></body></html>`
+	d, err := parseGenericDetails(html)
+	if err != nil {
+		t.Fatalf("parseGenericDetails: %v", err)
+	}
+	if d.Description != "" {
+		t.Errorf("ожидали пустое описание, получили %q", d.Description)
+	}
+}
+
 func TestFetchVacancyDetailsUnavailable(t *testing.T) {
 	// несуществующий хост: не должно быть паники, поля пустые, ошибка возвращается
 	d, err := FetchVacancyDetails("https://hh.ru.invalid-host.test/vacancy/1")

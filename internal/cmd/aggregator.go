@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 
 	"aggregator/internal/repository"
@@ -24,7 +25,12 @@ func RunAggregator(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, 
 		rdb,
 		parseStacks(),
 	)
-	log.Printf("aggregator: started, interval=%s, stacks=%v", cfg.ParseInterval, parseStacks())
+	if v := os.Getenv("AGGREGATOR_MAX_DETAIL"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			worker.MaxDetailFetch = n
+		}
+	}
+	log.Printf("aggregator: started, interval=%s, stacks=%v, max_detail=%d", cfg.ParseInterval, parseStacks(), worker.MaxDetailFetch)
 	worker.RunScheduled(ctx, cfg.ParseInterval)
 	log.Println("aggregator stopped")
 	return nil
