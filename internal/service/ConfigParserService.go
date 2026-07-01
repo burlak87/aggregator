@@ -2,38 +2,50 @@ package service
 
 import "aggregator/internal/models"
 
-func ConfigParserService() {
+func ConfigParserService() []models.SourceConfig {
 	source := []models.SourceConfig{}
 	source = append(source, models.SourceConfig{
-		Platform: "telegram_scraping",
-		Name:     "sfdsf",
-		URL:      "sfdsfd",
-		Field: []models.FieldConfig{
+		Platform:      "telegram_scraping",
+		Name:          "sfdsf",
+		URL:           "sfdsfd",
+		HasDetailPage: true,
+		Fields: []models.FieldConfig{
 			{
 				Name:      "title",
-				Selectors: ".vacancy-title",
+				Selectors: []string{".vacancy-title"},
 				Required:  true,
 			},
 			{
 				Name:      "salary",
-				Selectors: ".salary",
+				Selectors: []string{".salary"},
 			},
 			{
 				Name:      "company",
-				Selectors: ".vacancy-company",
+				Selectors: []string{".vacancy-company"},
 			},
 			{
 				Name:      "url",
-				Selectors: ".vacancy-link",
+				Selectors: []string{".vacancy-link"},
+				Required:  true,
 				Attr:      "href",
+			},
+		},
+		DetailFields: []models.FieldConfig{
+			{
+				Name:      "description",
+				Selectors: []string{".vacancy-description"},
+				Required:  true,
+			},
+			{
+				Name:      "requirements",
+				Selectors: []string{".vacancy-requirements"},
+			},
+			{
+				Name:      "contacts",
+				Selectors: []string{".contacts"},
 			},
 		},
 	})
 
-	for i := 0; i < len(source); i++ {
-		parser := FactoryService(source[i])
-		if parser == nil {
-			continue
-		}
-	}
+	return source
 }

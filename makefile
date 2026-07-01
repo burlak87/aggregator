@@ -1,16 +1,23 @@
-# Переменные
-DB_HOST = 127.0.0.1
-DB_PORT = 9042
-MIGRATION_FILE = cassandra.cql
+# DSN для миграций; переопределяется: make migrate-up DATABASE_URL=...
+DATABASE_URL ?= postgres://postgres:postgres@localhost:5434/aggregator?sslmode=disable
+MIGRATE = $(shell go env GOPATH)/bin/migrate
 
-.PHONY: migrate
-migrate:
-	@echo "Running Cassandra migrations..."
-	docker exec -i cassandra-node cqlsh $(DB_HOST) $(DB_PORT) -f /$(MIGRATION_FILE) || \
-	cqlsh $(DB_HOST) $(DB_PORT) -f $(MIGRATION_FILE)
-	@echo "Migrations applied successfully."
+.PHONY: migrate-install migrate-up migrate-down migrate-version build run
 
-# Если Cassandra запущена в Docker, сначала копируем файл внутрь
-migrate-docker:
-	docker cp $(MIGRATION_FILE) cassandra-node:/$(MIGRATION_FILE)
-	docker exec -it cassandra-node cqlsh -f /$(MIGRATION_FILE)
+migrate-install:
+	go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.19.1
+
+migrate-up:
+	$(MIGRATE) -path migrations -database "$(DATABASE_URL)" up
+
+migrate-down:
+	$(MIGRATE) -path migrations -database "$(DATABASE_URL)" down -all
+
+migrate-version:
+	$(MIGRATE) -path migrations -database "$(DATABASE_URL)" version
+
+build:
+	go build ./...
+
+run:
+	go run ./cmd

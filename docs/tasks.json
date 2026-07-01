@@ -1,0 +1,1352 @@
+{
+  "agent_instructions": {
+    "before_start": [
+      "Прочитай этот файл полностью и выполни: git log --oneline -20",
+      "Выбери ОДНУ задачу со статусом pending и наивысшим приоритетом (critical > high > medium > low)",
+      "Проверь, что все задачи из поля dependencies имеют статус done",
+      "Если зависимости не выполнены — выбери следующую подходящую задачу"
+    ],
+    "during_work": [
+      "Работай только над выбранной задачей — не трогай код, не связанный с ней",
+      "Делай git commit после каждого логического изменения с понятным сообщением",
+      "Если встречаешь неожиданное препятствие — зафиксируй в progress.md и останови работу"
+    ],
+    "before_finish": [
+      "Выполни ВСЕ test_steps из задачи по порядку",
+      "Меняй status на done ТОЛЬКО после успешного прохождения всех тестов",
+      "Добавь запись в docs/progress.md: дата, task_id, что сделано, что осталось",
+      "ЗАПРЕЩЕНО удалять или редактировать описание задач — только менять поле status"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Инициализация Go-модуля и базовой структуры проекта",
+      "acceptance_criteria": [
+        "go.mod содержит корректное имя модуля и версию Go >= 1.21 (текущее значение go 1.26.2 невалидно — исправить)",
+        "Структура директорий соответствует стандарту Go: cmd/, internal/, pkg/, configs/",
+        "Все основные зависимости добавлены в go.mod: gin, gorm, go-redis, colly, chromedp, godotenv",
+        "Проект компилируется без ошибок командой go build ./..."
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни go build ./... — убедись, что ошибок нет",
+        "Шаг 2: Выполни go mod tidy — убедись, что go.sum актуален",
+        "Шаг 3: Проверь наличие директорий: cmd/, internal/models, internal/service, internal/repository, internal/parser, pkg/",
+        "Ожидаемый результат: проект собирается, структура директорий корректна"
+      ],
+      "dependencies": [],
+      "status": "done"
+    },
+    {
+      "id": "TASK-002",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Настройка Docker Compose для локальной разработки (PostgreSQL, Redis, App)",
+      "acceptance_criteria": [
+        "docker-compose.yml содержит сервисы: postgres, redis, app",
+        "PostgreSQL доступен на порту 5432, Redis на 6379",
+        "Переменные окружения вынесены в .env файл, .env.example задокументирован",
+        "Команда docker compose up -d поднимает все сервисы без ошибок"
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни docker compose up -d",
+        "Шаг 2: Выполни docker compose ps — убедись, что все сервисы в состоянии running",
+        "Шаг 3: Подключись к PostgreSQL: psql -h localhost -U postgres -c '\\l'",
+        "Шаг 4: Проверь Redis: redis-cli ping — ожидаемый ответ PONG",
+        "Ожидаемый результат: все три сервиса запущены и доступны"
+      ],
+      "dependencies": ["TASK-001"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-003",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Настройка миграций базы данных (golang-migrate) и создание схемы для User, Source, Vacancy",
+      "acceptance_criteria": [
+        "Инструмент golang-migrate подключён и настроен",
+        "Миграция 001 создаёт таблицы: users, sources, vacancies со всеми полями из PRD",
+        "Индексы созданы: vacancies(url unique), vacancies(source_id), vacancies(market), vacancies(published_at)",
+        "Команда migrate up выполняется без ошибок, migrate down откатывает изменения"
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни migrate -path migrations -database $DATABASE_URL up",
+        "Шаг 2: Подключись к PostgreSQL и проверь: \\dt — должны быть таблицы users, sources, vacancies",
+        "Шаг 3: Выполни \\d vacancies — проверь наличие всех колонок из модели данных PRD",
+        "Шаг 4: Выполни migrate down — убедись, что таблицы удаляются без ошибок",
+        "Ожидаемый результат: миграции применяются и откатываются корректно"
+      ],
+      "dependencies": ["TASK-002"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-004",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Настройка базового HTTP-сервера Gin с health-check endpoint и middleware (CORS, Logger, Recovery)",
+      "acceptance_criteria": [
+        "Сервер запускается на порту из ENV (default 8080)",
+        "GET /health возвращает 200 OK с JSON {\"status\": \"ok\"}",
+        "CORS middleware разрешает запросы с frontend origin",
+        "Logger middleware логирует каждый запрос (метод, путь, статус, время)",
+        "Recovery middleware обрабатывает panic без падения сервера"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти сервер: go run cmd/api/main.go",
+        "Шаг 2: Выполни curl http://localhost:8080/health — ожидаемый ответ: {\"status\":\"ok\"}",
+        "Шаг 3: Проверь логи сервера — должна появиться строка с методом GET, путём /health и статусом 200",
+        "Шаг 4: Отправь запрос с Origin: http://localhost:5173 — проверь наличие заголовка Access-Control-Allow-Origin в ответе",
+        "Ожидаемый результат: сервер работает, все middleware активны"
+      ],
+      "dependencies": ["TASK-001"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-005",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Создание модели Source и CRUD-репозитория для управления источниками парсинга",
+      "acceptance_criteria": [
+        "Модель Source реализована: id, name, url, type (website|telegram), market (cis|global), is_active, last_parsed_at",
+        "Репозиторий реализует: GetAll, GetActive, GetByID, Create, UpdateLastParsedAt",
+        "Миграция добавляет таблицу sources с начальными данными (seed) для основных СНГ-источников",
+        "Seed содержит минимум: hh.ru, career.habr.com, getmatch.ru, geekjob.ru"
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни migrate up — убедись, что таблица sources создана с seed-данными",
+        "Шаг 2: Выполни SQL: SELECT name, url, market FROM sources WHERE is_active = true — должны вернуться минимум 4 строки",
+        "Шаг 3: Запусти unit-тест для репозитория Source (GetActive возвращает только активные источники)",
+        "Ожидаемый результат: репозиторий корректно читает и обновляет источники"
+      ],
+      "dependencies": ["TASK-003"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-006",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Парсер вакансий hh.ru (Colly) — список вакансий по стеку",
+      "acceptance_criteria": [
+        "Парсер извлекает с hh.ru: title, company, location, salary_min, salary_max, currency, url, published_at",
+        "Парсер обходит пагинацию (все страницы результатов)",
+        "Реализована ротация User-Agent из списка",
+        "Реализована случайная задержка между запросами (1–3 секунды)",
+        "Результат сохраняется в таблицу vacancies с source_id = hh.ru"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти парсер для стека 'golang': go run cmd/parser/main.go --source=hh --stack=golang",
+        "Шаг 2: Выполни SQL: SELECT COUNT(*) FROM vacancies WHERE source_id = (SELECT id FROM sources WHERE name = 'hh.ru')",
+        "Шаг 3: Проверь несколько записей: SELECT title, company, salary_min, url FROM vacancies LIMIT 5",
+        "Шаг 4: Убедись, что поле url имеет UNIQUE constraint — повторный запуск не создаёт дубликатов",
+        "Ожидаемый результат: в БД появляются вакансии с hh.ru без дубликатов"
+      ],
+      "dependencies": ["TASK-005"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-007",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Парсер детальной страницы вакансии (requirements, description, skills)",
+      "acceptance_criteria": [
+        "Парсер принимает URL вакансии и дополняет запись: description, requirements, skills[]",
+        "Поддерживает hh.ru и career.habr.com",
+        "Навыки извлекаются в массив строк (skills[])",
+        "Если детальная страница недоступна — запись остаётся, поля остаются пустыми (не падает)"
+      ],
+      "test_steps": [
+        "Шаг 1: Возьми URL реальной вакансии с hh.ru, запусти детальный парсер для неё",
+        "Шаг 2: Выполни SQL: SELECT skills, LEFT(description, 100) FROM vacancies WHERE url = '<тестовый URL>'",
+        "Шаг 3: Убедись, что skills — непустой массив, description — непустая строка",
+        "Шаг 4: Подай несуществующий URL — парсер не должен падать с panic",
+        "Ожидаемый результат: поля description, requirements, skills заполняются корректно"
+      ],
+      "dependencies": ["TASK-006"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-008",
+      "category": "functional",
+      "priority": "high",
+      "description": "Парсер Telegram-каналов для сбора вакансий (go-telegram/bot или telego)",
+      "acceptance_criteria": [
+        "Парсер подключается к Telegram API (MTProto или Bot API) и читает сообщения из заданных каналов",
+        "Из каждого сообщения извлекается: title (первая строка), company (если есть), url (первая ссылка), published_at",
+        "Результаты сохраняются в vacancies с source type = telegram",
+        "Каналы берутся из таблицы sources (type = telegram, is_active = true)"
+      ],
+      "test_steps": [
+        "Шаг 1: Добавь в sources тестовый Telegram-канал (например, @GolangJobsit)",
+        "Шаг 2: Запусти TG-парсер: go run cmd/parser/main.go --source=telegram",
+        "Шаг 3: Выполни SQL: SELECT title, url FROM vacancies WHERE source_id IN (SELECT id FROM sources WHERE type = 'telegram') LIMIT 5",
+        "Шаг 4: Убедись, что вакансии появились и поле published_at заполнено корректно",
+        "Ожидаемый результат: вакансии из TG-каналов сохраняются в БД"
+      ],
+      "dependencies": ["TASK-005"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-009",
+      "category": "functional",
+      "priority": "high",
+      "description": "Shadow checker — фильтрация теневых/фейковых вакансий",
+      "acceptance_criteria": [
+        "Сервис проверяет вакансии по эвристикам: отсутствие компании, отсутствие зарплаты + требования 5+ лет, подозрительные ключевые слова",
+        "Вакансия помечается is_shadow = true (не удаляется), если набирает достаточно признаков",
+        "Теневые вакансии не возвращаются в API-ответах по умолчанию",
+        "Сервис запускается как отдельный фоновый воркер после парсинга"
+      ],
+      "test_steps": [
+        "Шаг 1: Вставь тестовую вакансию-фейк в БД (без company, нереальные условия)",
+        "Шаг 2: Запусти shadow checker: go run cmd/worker/shadow_checker.go",
+        "Шаг 3: Выполни SQL: SELECT is_shadow FROM vacancies WHERE id = '<тестовый id>' — ожидаем true",
+        "Шаг 4: Вызови GET /api/vacancies — фейковая вакансия не должна появляться в ответе",
+        "Ожидаемый результат: теневые вакансии помечены и скрыты из выдачи"
+      ],
+      "dependencies": ["TASK-007"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-010",
+      "category": "functional",
+      "priority": "critical",
+      "description": "REST API — GET /api/vacancies с фильтрацией, сортировкой и пагинацией",
+      "acceptance_criteria": [
+        "Endpoint принимает query-параметры: stack[], market, work_format, level, salary_min, salary_max, sort_by, page, per_page",
+        "Дефолтные значения: market=cis, sort_by=published_at, page=1, per_page=20",
+        "Возвращает JSON: {data: [...], total: int, page: int, per_page: int}",
+        "Теневые вакансии (is_shadow=true) исключены из результатов",
+        "Поддерживает сортировку: published_at (desc), salary (desc), rank (desc)"
+      ],
+      "test_steps": [
+        "Шаг 1: GET /api/vacancies — убедись, что ответ 200 OK, структура JSON корректна",
+        "Шаг 2: GET /api/vacancies?stack[]=golang&market=cis — вакансии только с golang и рынка СНГ",
+        "Шаг 3: GET /api/vacancies?sort_by=salary&page=2&per_page=10 — вторая страница, 10 элементов",
+        "Шаг 4: GET /api/vacancies?level=senior&work_format=remote — только senior remote вакансии",
+        "Шаг 5: Убедись, что в ответе нет вакансий с is_shadow = true",
+        "Ожидаемый результат: API корректно фильтрует, сортирует и пагинирует вакансии"
+      ],
+      "dependencies": ["TASK-004", "TASK-009"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-011",
+      "category": "functional",
+      "priority": "high",
+      "description": "REST API — GET /api/vacancies/:id — детальная страница вакансии",
+      "acceptance_criteria": [
+        "Endpoint возвращает полную информацию о вакансии по UUID",
+        "Включает все поля: title, company, location, salary, description, requirements, skills[], url, source, published_at",
+        "При несуществующем ID возвращает 404 с JSON {\"error\": \"vacancy not found\"}",
+        "При is_shadow=true вакансия недоступна (404)"
+      ],
+      "test_steps": [
+        "Шаг 1: GET /api/vacancies/<существующий uuid> — ожидаем 200 OK с полными данными",
+        "Шаг 2: Проверь, что поле skills — массив, description — непустая строка",
+        "Шаг 3: GET /api/vacancies/00000000-0000-0000-0000-000000000000 — ожидаем 404",
+        "Шаг 4: Установи is_shadow=true для вакансии, повтори запрос — ожидаем 404",
+        "Ожидаемый результат: детальная страница возвращает полные данные или 404"
+      ],
+      "dependencies": ["TASK-010"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-012",
+      "category": "infrastructure",
+      "priority": "high",
+      "description": "Фоновый воркер — периодический запуск парсеров по расписанию (cron)",
+      "acceptance_criteria": [
+        "Воркер запускает парсеры для всех активных источников по расписанию (по умолчанию каждые 6 часов)",
+        "Интервал запуска настраивается через ENV",
+        "После каждого прохода обновляется sources.last_parsed_at",
+        "Воркер логирует: начало парсинга, количество добавленных вакансий, ошибки",
+        "Воркер не запускает второй парсинг, если предыдущий ещё не завершён (mutex/lock через Redis)"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти воркер с коротким интервалом (1 минута для теста): PARSE_INTERVAL=1m go run cmd/worker/main.go",
+        "Шаг 2: Подожди 2 минуты, проверь логи — должны быть записи о запуске и завершении парсинга",
+        "Шаг 3: Выполни SQL: SELECT name, last_parsed_at FROM sources WHERE last_parsed_at IS NOT NULL",
+        "Шаг 4: Запусти воркер дважды параллельно — убедись, что второй экземпляр пропускает запуск (Redis lock)",
+        "Ожидаемый результат: парсинг запускается по расписанию, без параллельного запуска"
+      ],
+      "dependencies": ["TASK-008", "TASK-007"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-013",
+      "category": "security",
+      "priority": "critical",
+      "description": "Регистрация и вход через Email + Password (JWT auth)",
+      "acceptance_criteria": [
+        "POST /api/auth/register принимает {email, password, name}, создаёт пользователя, возвращает JWT access + refresh token",
+        "POST /api/auth/login принимает {email, password}, возвращает JWT access + refresh token",
+        "POST /api/auth/refresh принимает refresh token, возвращает новый access token",
+        "Пароль хранится как bcrypt hash (cost >= 12)",
+        "Access token истекает через 15 минут, refresh через 30 дней",
+        "Rate limiting: не более 5 попыток входа в минуту с одного IP"
+      ],
+      "test_steps": [
+        "Шаг 1: POST /api/auth/register с {email, password, name} — ожидаем 201 Created с access_token и refresh_token",
+        "Шаг 2: Повторная регистрация с тем же email — ожидаем 409 Conflict",
+        "Шаг 3: POST /api/auth/login с верными данными — ожидаем 200 OK с токенами",
+        "Шаг 4: POST /api/auth/login с неверным паролем — ожидаем 401 Unauthorized",
+        "Шаг 5: Выполни SQL: SELECT password_hash FROM users LIMIT 1 — убедись, что хранится bcrypt-хэш, не plaintext",
+        "Шаг 6: Отправь 6 запросов в минуту — ожидаем 429 Too Many Requests на 6-м",
+        "Ожидаемый результат: регистрация и вход работают, пароли защищены, rate limit активен"
+      ],
+      "dependencies": ["TASK-003", "TASK-004"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-014",
+      "category": "security",
+      "priority": "high",
+      "description": "OAuth 2.0 — вход через Google и GitHub",
+      "acceptance_criteria": [
+        "GET /api/auth/google/redirect — перенаправляет на Google OAuth",
+        "GET /api/auth/google/callback — обрабатывает callback, создаёт или привязывает аккаунт, возвращает JWT",
+        "Аналогично для GitHub: /api/auth/github/redirect и /api/auth/github/callback",
+        "Если email уже существует (другой OAuth) — аккаунты объединяются",
+        "Поля users.auth_provider и users.avatar заполняются из OAuth-профиля"
+      ],
+      "test_steps": [
+        "Шаг 1: GET /api/auth/google/redirect — ожидаем редирект на accounts.google.com",
+        "Шаг 2: Пройди OAuth-флоу вручную через браузер, убедись, что callback обрабатывается",
+        "Шаг 3: Выполни SQL: SELECT email, auth_provider, avatar FROM users ORDER BY created_at DESC LIMIT 1",
+        "Шаг 4: Повторный вход через тот же Google-аккаунт — не создаётся дубликат пользователя",
+        "Ожидаемый результат: OAuth вход создаёт пользователя и возвращает JWT"
+      ],
+      "dependencies": ["TASK-013"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-015",
+      "category": "security",
+      "priority": "high",
+      "description": "OAuth 2.0 — вход через Telegram (Telegram Login Widget / OAuth)",
+      "acceptance_criteria": [
+        "POST /api/auth/telegram принимает данные из Telegram Login Widget (id, first_name, username, hash)",
+        "Подпись hash верифицируется через HMAC-SHA256 с BOT_TOKEN",
+        "Создаётся или привязывается аккаунт по telegram_id",
+        "Возвращается JWT access + refresh token",
+        "Telegram ID сохраняется в users.telegram_id для привязки бота"
+      ],
+      "test_steps": [
+        "Шаг 1: Отправь POST /api/auth/telegram с корректными данными из Telegram — ожидаем 200 OK с токенами",
+        "Шаг 2: Отправь запрос с подделанным hash — ожидаем 401 Unauthorized",
+        "Шаг 3: Выполни SQL: SELECT telegram_id FROM users WHERE telegram_id IS NOT NULL — убедись, что ID сохранён",
+        "Шаг 4: Повторный вход с тем же telegram_id — не создаётся дубликат пользователя",
+        "Ожидаемый результат: Telegram OAuth работает, подпись верифицируется"
+      ],
+      "dependencies": ["TASK-013"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-016",
+      "category": "functional",
+      "priority": "high",
+      "description": "Миграция и репозиторий для Application (трекер откликов) и Resume",
+      "acceptance_criteria": [
+        "Таблица applications создана: id, user_id, vacancy_id, status, rank, notes, applied_at, updated_at",
+        "Таблица resumes создана: id, user_id, file_url, parsed_skills, parsed_experience, parsed_education, is_primary, created_at",
+        "Репозиторий Application: Create, GetByUser, UpdateStatus, Delete, CountActiveByUser",
+        "Репозиторий Resume: Create, GetPrimaryByUser, UpdateParsedData"
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни migrate up — проверь \\d applications и \\d resumes",
+        "Шаг 2: Запусти unit-тест CountActiveByUser — для пользователя с 3 откликами возвращает 3",
+        "Шаг 3: Убедись, что FK user_id ссылается на users.id с ON DELETE CASCADE",
+        "Ожидаемый результат: таблицы созданы, репозитории работают корректно"
+      ],
+      "dependencies": ["TASK-013"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-017",
+      "category": "functional",
+      "priority": "high",
+      "description": "REST API — CRUD трекера откликов с лимитами Free-плана",
+      "acceptance_criteria": [
+        "POST /api/applications — добавить вакансию в трекер (требует auth)",
+        "GET /api/applications — список откликов текущего пользователя",
+        "PATCH /api/applications/:id — обновить статус (sent|viewed|interview|offer|rejected)",
+        "DELETE /api/applications/:id — удалить отклик",
+        "Free-пользователь получает 429 при попытке создать 6-й активный отклик",
+        "История изменений статуса сохраняется в отдельной таблице application_history"
+      ],
+      "test_steps": [
+        "Шаг 1: POST /api/applications с JWT free-пользователя — создай 5 откликов успешно",
+        "Шаг 2: POST /api/applications 6-й раз — ожидаем 429 с {\"error\": \"limit reached\"}",
+        "Шаг 3: PATCH /api/applications/:id {\"status\": \"interview\"} — ожидаем 200 OK",
+        "Шаг 4: Проверь таблицу application_history — должна быть запись об изменении статуса",
+        "Шаг 5: DELETE /api/applications/:id — ожидаем 204 No Content",
+        "Ожидаемый результат: CRUD работает, лимит для Free соблюдается, история статусов ведётся"
+      ],
+      "dependencies": ["TASK-016", "TASK-010"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-018",
+      "category": "functional",
+      "priority": "high",
+      "description": "Загрузка и парсинг резюме (PDF/DOCX) с извлечением навыков",
+      "acceptance_criteria": [
+        "POST /api/resume/upload принимает файл PDF или DOCX (multipart/form-data)",
+        "Файл сохраняется в хранилище (локальная директория или S3-совместимое)",
+        "Сервис парсит резюме и извлекает: parsed_skills[], parsed_experience, parsed_education",
+        "Поддерживаемые форматы: PDF (pdfcpu или unidoc) и DOCX (unioffice или docx)",
+        "После парсинга возвращается список извлечённых навыков для верификации пользователем"
+      ],
+      "test_steps": [
+        "Шаг 1: POST /api/resume/upload с тестовым PDF-резюме — ожидаем 201 Created",
+        "Шаг 2: В ответе должен быть массив parsed_skills с минимум 3 навыками",
+        "Шаг 3: Загрузи тестовый DOCX-файл — убедись, что также парсится корректно",
+        "Шаг 4: Загрузи невалидный файл (например, PNG) — ожидаем 422 Unprocessable Entity",
+        "Шаг 5: Выполни SQL: SELECT parsed_skills FROM resumes ORDER BY created_at DESC LIMIT 1",
+        "Ожидаемый результат: резюме парсится, навыки извлекаются для обоих форматов"
+      ],
+      "dependencies": ["TASK-016"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-019",
+      "category": "functional",
+      "priority": "high",
+      "description": "Матчинг навыков резюме с требованиями вакансии (KNN через GoLearn)",
+      "acceptance_criteria": [
+        "Сервис принимает parsed_skills из резюме и skills[] вакансии",
+        "Возвращает: score (float 0-100), matched_skills[], missing_skills[]",
+        "Реализован через KNN (GoLearn) или простое пересечение множеств как fallback",
+        "GET /api/vacancies/:id/match возвращает результат матчинга для текущего пользователя",
+        "Endpoint требует аутентификации и наличия загруженного резюме"
+      ],
+      "test_steps": [
+        "Шаг 1: Загрузи резюме с навыками [golang, postgresql, docker]",
+        "Шаг 2: GET /api/vacancies/:id/match для вакансии с skills=[golang, redis, kafka]",
+        "Шаг 3: Проверь ответ: score должен быть > 0, matched_skills=[golang], missing_skills=[redis, kafka]",
+        "Шаг 4: GET /api/vacancies/:id/match без загруженного резюме — ожидаем 422",
+        "Ожидаемый результат: матчинг возвращает корректные matched/missing навыки и score"
+      ],
+      "dependencies": ["TASK-018", "TASK-011"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-020",
+      "category": "functional",
+      "priority": "medium",
+      "description": "Система подписок — модель Subscription и middleware проверки плана",
+      "acceptance_criteria": [
+        "Таблица subscriptions: id, user_id, plan (free|premium), started_at, expires_at, payment_id",
+        "Middleware CheckPremium проверяет план пользователя и возвращает 403 для Free на Premium-endpoints",
+        "Middleware CheckDailyLimit проверяет дневной лимит просмотра вакансий (15/день для Free) через Redis",
+        "Новые пользователи автоматически получают Free-план при регистрации"
+      ],
+      "test_steps": [
+        "Шаг 1: Зарегистрируй нового пользователя — выполни SQL: SELECT plan FROM subscriptions WHERE user_id = '<id>'",
+        "Шаг 2: Сделай 15 запросов GET /api/vacancies с JWT Free-пользователя — все успешны",
+        "Шаг 3: Сделай 16-й запрос — ожидаем 429 с {\"error\": \"daily limit reached\"}",
+        "Шаг 4: Попробуй GET /api/analytics с JWT Free-пользователя — ожидаем 403 Forbidden",
+        "Ожидаемый результат: лимиты и проверки плана работают корректно"
+      ],
+      "dependencies": ["TASK-013"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-021",
+      "category": "functional",
+      "priority": "medium",
+      "description": "Email-уведомления через SMTP — сервис отправки писем",
+      "acceptance_criteria": [
+        "Сервис отправляет email через SMTP (поддержка: Gmail SMTP, Mailgun, SendGrid)",
+        "Реализованы шаблоны писем: новые вакансии (еженедельно), изменение статуса, follow-up напоминание",
+        "Настройки SMTP берутся из ENV",
+        "Пользователь может отписаться от каждого типа уведомлений отдельно (notification_settings в users)",
+        "Письма ставятся в очередь через Redis и отправляются асинхронно"
+      ],
+      "test_steps": [
+        "Шаг 1: Настрой SMTP в .env, запусти тестовую отправку: go run cmd/worker/mailer.go --test",
+        "Шаг 2: Проверь получение тестового письма на реальный email",
+        "Шаг 3: PATCH /api/users/me/notifications {\"weekly_vacancies\": false} — убедись, что настройка сохраняется",
+        "Шаг 4: Запусти weekly-воркер — пользователь с отпиской не получает письмо",
+        "Ожидаемый результат: письма отправляются, настройки отписки соблюдаются"
+      ],
+      "dependencies": ["TASK-013", "TASK-012"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-022",
+      "category": "functional",
+      "priority": "medium",
+      "description": "Telegram-бот — базовые команды и поиск вакансий",
+      "acceptance_criteria": [
+        "/start — приветственное сообщение, инструкция по авторизации",
+        "/search <стек> — поиск вакансий, возвращает 5 карточек с inline-кнопками",
+        "/filter — интерактивное меню фильтров (стек, регион, формат)",
+        "/settings — настройки уведомлений бота",
+        "Авторизованный пользователь видит персонализированную выдачу",
+        "Неавторизованный — видит базовый поиск без персонализации"
+      ],
+      "test_steps": [
+        "Шаг 1: Отправь /start боту — ожидаем приветственное сообщение с кнопкой авторизации",
+        "Шаг 2: Отправь /search golang — ожидаем 5 карточек вакансий с кнопками 'Открыть'",
+        "Шаг 3: Нажми кнопку 'Открыть' — ожидаем ссылку на оригинальную вакансию",
+        "Шаг 4: Авторизуйся через Telegram (связь с аккаунтом), повтори /search — выдача персонализирована",
+        "Ожидаемый результат: бот отвечает на команды, показывает вакансии"
+      ],
+      "dependencies": ["TASK-015", "TASK-010"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-023",
+      "category": "functional",
+      "priority": "medium",
+      "description": "Telegram-бот — уведомления о новых вакансиях",
+      "acceptance_criteria": [
+        "Воркер раз в неделю отправляет пользователям подборку новых вакансий по их фильтрам",
+        "Уведомление содержит: 3–5 вакансий, кнопки 'Открыть', 'Все вакансии'",
+        "Пользователь может настроить стек для уведомлений через /settings",
+        "Пользователь может отписаться от уведомлений командой /settings или кнопкой 'Отписаться'"
+      ],
+      "test_steps": [
+        "Шаг 1: Настрой тестовый интервал уведомлений (1 минута), запусти воркер",
+        "Шаг 2: Проверь получение уведомления в Telegram с карточками вакансий",
+        "Шаг 3: Нажми 'Отписаться' — следующее уведомление не приходит",
+        "Ожидаемый результат: уведомления приходят по расписанию, отписка работает"
+      ],
+      "dependencies": ["TASK-022", "TASK-021"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-024",
+      "category": "functional",
+      "priority": "medium",
+      "description": "AI-интеграция — клиент Gemini Flash / Groq с поддержкой proxy",
+      "acceptance_criteria": [
+        "Реализован единый AI-клиент с поддержкой двух провайдеров: Gemini Flash и Groq",
+        "Клиент поддерживает HTTP-прокси через ENV (PROXY_URL)",
+        "Реализован fallback: если Gemini недоступен — переключается на Groq автоматически",
+        "Все AI-запросы логируются: провайдер, время ответа, статус"
+      ],
+      "test_steps": [
+        "Шаг 1: Установи PROXY_URL в .env, выполни тестовый запрос: go run cmd/tools/ai_test.go",
+        "Шаг 2: Убедись, что ответ получен от Gemini Flash",
+        "Шаг 3: Установи невалидный GEMINI_KEY — убедись, что fallback переключается на Groq",
+        "Шаг 4: Проверь логи — запись о провайдере и времени ответа присутствует",
+        "Ожидаемый результат: AI-клиент работает через прокси, fallback активен"
+      ],
+      "dependencies": ["TASK-004"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-025",
+      "category": "functional",
+      "priority": "medium",
+      "description": "AI-адаптация резюме под вакансию (Premium)",
+      "acceptance_criteria": [
+        "POST /api/ai/resume/adapt принимает {vacancy_id} и использует первичное резюме пользователя",
+        "AI анализирует описание вакансии и адаптирует резюме под ключевые слова",
+        "Возвращает адаптированный текст резюме в формате JSON",
+        "Генерирует PDF-версию адаптированного резюме (доступна по ссылке для скачивания)",
+        "Endpoint защищён CheckPremium middleware",
+        "Время ответа < 30 секунд"
+      ],
+      "test_steps": [
+        "Шаг 1: POST /api/ai/resume/adapt с JWT Premium-пользователя и {vacancy_id} — ожидаем 200 OK",
+        "Шаг 2: В ответе должен быть adapted_text (непустая строка) и download_url",
+        "Шаг 3: GET <download_url> — скачивается PDF-файл",
+        "Шаг 4: POST /api/ai/resume/adapt с JWT Free-пользователя — ожидаем 403 Forbidden",
+        "Шаг 5: Измерь время ответа — должно быть < 30 секунд",
+        "Ожидаемый результат: адаптация работает для Premium, PDF скачивается"
+      ],
+      "dependencies": ["TASK-024", "TASK-018", "TASK-020"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-026",
+      "category": "functional",
+      "priority": "medium",
+      "description": "AI-генератор сопроводительных писем (Premium)",
+      "acceptance_criteria": [
+        "POST /api/ai/cover-letter принимает {vacancy_id, style: formal|friendly|brief}",
+        "AI генерирует cover letter на основе резюме пользователя + описания вакансии",
+        "Возвращает сгенерированный текст в JSON",
+        "Endpoint защищён CheckPremium middleware"
+      ],
+      "test_steps": [
+        "Шаг 1: POST /api/ai/cover-letter {vacancy_id, style: 'formal'} с JWT Premium — ожидаем 200 OK",
+        "Шаг 2: В ответе должен быть cover_letter_text — непустая строка > 200 символов",
+        "Шаг 3: Повтори с style: 'brief' — письмо должно быть короче",
+        "Шаг 4: Попытка с JWT Free — ожидаем 403",
+        "Ожидаемый результат: сопроводительные письма генерируются в разных стилях"
+      ],
+      "dependencies": ["TASK-024", "TASK-018", "TASK-020"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-027",
+      "category": "functional",
+      "priority": "low",
+      "description": "Тренажёр собеседований — база вопросов и API (Premium)",
+      "acceptance_criteria": [
+        "Таблица interview_questions: id, company, stack, question_text, question_type (coding|theory), difficulty",
+        "GET /api/interview/questions?stack=golang&difficulty=middle — возвращает список вопросов",
+        "POST /api/interview/answer {question_id, answer_text} — AI даёт фидбек на ответ",
+        "GET /api/interview/top — топ вопросов по стеку",
+        "Все endpoints защищены CheckPremium middleware"
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни seed с тестовыми вопросами по golang",
+        "Шаг 2: GET /api/interview/questions?stack=golang — ожидаем список вопросов",
+        "Шаг 3: POST /api/interview/answer — ожидаем AI-фидбек в ответе",
+        "Шаг 4: Попытка с JWT Free — ожидаем 403",
+        "Ожидаемый результат: тренажёр возвращает вопросы и AI-фидбек для Premium"
+      ],
+      "dependencies": ["TASK-024", "TASK-020"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-028",
+      "category": "functional",
+      "priority": "low",
+      "description": "Аналитика рынка труда — агрегация данных и API (Premium)",
+      "acceptance_criteria": [
+        "GET /api/analytics/salaries?stack=golang&market=cis — средняя зарплата по стеку и рынку",
+        "GET /api/analytics/trends?period=30d — тренды спроса на технологии за период",
+        "Данные агрегируются из таблицы vacancies (salary_min, salary_max, skills[])",
+        "Результаты кэшируются в Redis на 24 часа",
+        "Endpoint защищён CheckPremium middleware"
+      ],
+      "test_steps": [
+        "Шаг 1: GET /api/analytics/salaries?stack=golang — ожидаем {avg_salary, min_salary, max_salary, sample_count}",
+        "Шаг 2: Убедись, что повторный запрос возвращается из кэша Redis (проверь заголовок X-Cache: HIT)",
+        "Шаг 3: GET /api/analytics/trends?period=30d — ожидаем массив {skill, count, trend}",
+        "Шаг 4: Попытка с JWT Free — ожидаем 403",
+        "Ожидаемый результат: аналитика работает, данные кэшируются"
+      ],
+      "dependencies": ["TASK-020", "TASK-010"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-029",
+      "category": "functional",
+      "priority": "low",
+      "description": "Парсер дополнительных СНГ-источников (Getmatch, Geekjob, ХАБР Карьера)",
+      "acceptance_criteria": [
+        "Реализованы парсеры для: career.habr.com, getmatch.ru, geekjob.ru",
+        "Каждый парсер использует общий интерфейс Parser с методом Parse() []Vacancy",
+        "Парсеры добавлены в фоновый воркер и запускаются по расписанию",
+        "Извлекаемые поля идентичны hh.ru парсеру"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти парсер habr: go run cmd/parser/main.go --source=habr --stack=golang",
+        "Шаг 2: SQL: SELECT COUNT(*) FROM vacancies WHERE source_id = (SELECT id FROM sources WHERE name = 'career.habr.com')",
+        "Шаг 3: Повтори для getmatch и geekjob",
+        "Ожидаемый результат: вакансии с трёх источников появляются в БД"
+      ],
+      "dependencies": ["TASK-006"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-030",
+      "category": "ui",
+      "priority": "critical",
+      "description": "Frontend — инициализация Vue.js 3 проекта (Vite, Pinia, Vue Router, Tailwind)",
+      "acceptance_criteria": [
+        "Проект создан через Vite с шаблоном Vue + TypeScript",
+        "Подключены: Pinia, Vue Router, Tailwind CSS, VueUse, Axios",
+        "Настроен proxy в vite.config.ts для API (localhost:8080)",
+        "Реализована базовая структура роутов: /, /vacancies/:id, /tracker, /profile",
+        "Тёмная тема реализована через Tailwind dark mode (class strategy)"
+      ],
+      "test_steps": [
+        "Шаг 1: npm run dev — сервер запускается без ошибок на порту 5173",
+        "Шаг 2: Открой http://localhost:5173 — отображается главная страница без ошибок в консоли",
+        "Шаг 3: Переключи тёмную тему — интерфейс меняется на тёмный",
+        "Шаг 4: Перейди на /vacancies/test — страница детальной вакансии рендерится (пустая, но без 404)",
+        "Ожидаемый результат: Vue-проект запускается, роутинг и тёмная тема работают"
+      ],
+      "dependencies": ["TASK-001"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-031",
+      "category": "ui",
+      "priority": "critical",
+      "description": "Frontend — страница списка вакансий с карточками и фильтрами",
+      "acceptance_criteria": [
+        "Страница / отображает карточки вакансий, подгруженные с GET /api/vacancies",
+        "Карточка содержит: title, company, location, salary, skills (первые 3), дата, формат работы",
+        "Панель фильтров: стек (мультиселект), рынок (СНГ/Глобальный toggle), формат работы, уровень",
+        "Сортировка: по дате, по зарплате, по рангу",
+        "Пагинация: кнопки Prev/Next или infinite scroll",
+        "Переключатель СНГ/Глобальный виден и доступен",
+        "Адаптивная вёрстка (mobile-first)"
+      ],
+      "test_steps": [
+        "Шаг 1: Открой / — отображаются карточки вакансий из API",
+        "Шаг 2: Выбери стек 'golang' в фильтре — список обновляется без перезагрузки страницы",
+        "Шаг 3: Переключи рынок на 'Глобальный' — появляются вакансии с глобальных источников",
+        "Шаг 4: Измени сортировку на 'по зарплате' — порядок вакансий меняется",
+        "Шаг 5: Открой на мобильном (320px) — карточки адаптируются, фильтры доступны",
+        "Ожидаемый результат: список вакансий отображается, фильтры и сортировка работают"
+      ],
+      "dependencies": ["TASK-010", "TASK-030"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-032",
+      "category": "ui",
+      "priority": "high",
+      "description": "Frontend — детальная страница вакансии",
+      "acceptance_criteria": [
+        "Страница /vacancies/:id отображает полные данные вакансии из GET /api/vacancies/:id",
+        "Отображаются: title, company, location, salary, description, requirements, skills[], source, published_at",
+        "Кнопка 'Открыть оригинал' ведёт на source url в новой вкладке",
+        "Кнопка 'Добавить в трекер' (требует авторизации)",
+        "Блок матчинга навыков (если пользователь авторизован и загружено резюме)"
+      ],
+      "test_steps": [
+        "Шаг 1: Перейди на /vacancies/<реальный id> — отображается полная информация",
+        "Шаг 2: Кнопка 'Открыть оригинал' открывает оригинальную страницу вакансии",
+        "Шаг 3: Авторизуйся, загрузи резюме — на странице отображается блок матчинга со score%",
+        "Шаг 4: Нажми 'Добавить в трекер' — вакансия появляется в трекере",
+        "Ожидаемый результат: детальная страница отображает все данные, кнопки работают"
+      ],
+      "dependencies": ["TASK-011", "TASK-031", "TASK-019"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-033",
+      "category": "ui",
+      "priority": "high",
+      "description": "Frontend — страницы авторизации (регистрация, вход, OAuth-кнопки)",
+      "acceptance_criteria": [
+        "Страница /login с формой email + password и кнопками OAuth (Google, GitHub, Telegram)",
+        "Страница /register с формой email + password + name",
+        "После успешного входа JWT сохраняется в localStorage / httpOnly cookie",
+        "Ошибки отображаются inline под полями",
+        "Редирект после входа на страницу, с которой пользователь пришёл"
+      ],
+      "test_steps": [
+        "Шаг 1: Открой /login — форма отображается, кнопки OAuth видны",
+        "Шаг 2: Введи некорректный email — inline ошибка 'Неверный email'",
+        "Шаг 3: Войди с корректными данными — редирект на / с сохранённым токеном",
+        "Шаг 4: Обнови страницу — пользователь остаётся авторизованным",
+        "Шаг 5: Нажми 'Войти через Google' — редирект на Google OAuth",
+        "Ожидаемый результат: вход и регистрация работают, сессия сохраняется"
+      ],
+      "dependencies": ["TASK-013", "TASK-014", "TASK-030"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-034",
+      "category": "ui",
+      "priority": "high",
+      "description": "Frontend — дашборд трекера откликов (Kanban)",
+      "acceptance_criteria": [
+        "Страница /tracker отображает колонки Kanban: Отправлено, Просмотрено, Собеседование, Оффер, Отклонено",
+        "Карточки откликов отображают: название вакансии, компания, дата добавления",
+        "Drag-and-drop для перемещения карточек между колонками (или dropdown для смены статуса)",
+        "Free-пользователь видит счётчик оставшихся слотов (X из 5)",
+        "Кнопка удаления отклика с подтверждением"
+      ],
+      "test_steps": [
+        "Шаг 1: Открой /tracker — отображаются колонки Kanban",
+        "Шаг 2: Добавь вакансию в трекер с детальной страницы — карточка появляется в колонке 'Отправлено'",
+        "Шаг 3: Перетащи карточку в 'Собеседование' — статус обновляется через PATCH /api/applications/:id",
+        "Шаг 4: Для Free-пользователя с 5 откликами — счётчик показывает '0 из 5', кнопка добавления заблокирована",
+        "Ожидаемый результат: Kanban работает, drag-and-drop обновляет статус"
+      ],
+      "dependencies": ["TASK-017", "TASK-030"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-035",
+      "category": "ui",
+      "priority": "medium",
+      "description": "Frontend — страница профиля пользователя и загрузка резюме",
+      "acceptance_criteria": [
+        "Страница /profile отображает: имя, email, план подписки, настройки уведомлений",
+        "Форма загрузки резюме (drag-and-drop + кнопка выбора файла, PDF/DOCX)",
+        "После загрузки отображается список извлечённых навыков с возможностью редактирования",
+        "Переключатели уведомлений (email/telegram, типы уведомлений)"
+      ],
+      "test_steps": [
+        "Шаг 1: Открой /profile — отображается информация о пользователе и план подписки",
+        "Шаг 2: Загрузи PDF-резюме — появляется список навыков для проверки",
+        "Шаг 3: Удали навык из списка — изменение сохраняется",
+        "Шаг 4: Переключи уведомления off — настройка сохраняется в профиле",
+        "Ожидаемый результат: профиль отображается, резюме загружается и навыки редактируются"
+      ],
+      "dependencies": ["TASK-018", "TASK-033"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-036",
+      "category": "ui",
+      "priority": "low",
+      "description": "Frontend — дашборд аналитики рынка труда (Premium)",
+      "acceptance_criteria": [
+        "Страница /analytics с Chart.js графиками: средние зарплаты по стекам, тренды спроса",
+        "Фильтры: период (7d, 30d, 90d), рынок (СНГ/Глобальный), стек",
+        "Для Free-пользователей — заглушка с предложением перейти на Premium",
+        "Кнопки экспорта: PDF и CSV"
+      ],
+      "test_steps": [
+        "Шаг 1: Открой /analytics с Premium JWT — отображаются графики",
+        "Шаг 2: Смени период на 30d — графики обновляются",
+        "Шаг 3: Открой /analytics с Free JWT — отображается paywall с кнопкой 'Перейти на Premium'",
+        "Шаг 4: Нажми 'Экспорт CSV' — скачивается файл с данными",
+        "Ожидаемый результат: аналитика отображается для Premium, paywall для Free"
+      ],
+      "dependencies": ["TASK-028", "TASK-030"],
+      "status": "done"
+    },
+    {
+      "id": "TASK-037",
+      "category": "integration",
+      "priority": "low",
+      "description": "Платёжная интеграция — подписка Premium (ЮKassa или Stripe)",
+      "acceptance_criteria": [
+        "POST /api/payments/create-session создаёт платёжную сессию",
+        "Webhook обрабатывает подтверждение оплаты и обновляет subscriptions.plan = premium",
+        "Поддерживается минимум один провайдер: ЮKassa (для СНГ) или Stripe (для глобального)",
+        "Автоматическое продление подписки или уведомление об истечении"
+      ],
+      "test_steps": [
+        "Шаг 1: POST /api/payments/create-session — получаем redirect URL на страницу оплаты",
+        "Шаг 2: Сэмулируй webhook с подтверждением оплаты (тестовый режим провайдера)",
+        "Шаг 3: SQL: SELECT plan, expires_at FROM subscriptions WHERE user_id = '<id>' — план = premium",
+        "Шаг 4: GET /api/analytics с JWT — теперь работает без 403",
+        "Ожидаемый результат: после оплаты план обновляется до Premium"
+      ],
+      "dependencies": ["TASK-020"],
+      "status": "partial",
+      "partial_note": "Реализовано: POST /api/payments/create-session (реальный вызов ЮKassa /v3/payments), webhook payment.succeeded -> SetPlan(premium, expires=now+period), фронт ProfileView -> redirect на confirmation_url. НЕ ЗАКРЫТО: (1) критерий #4 'автопродление или уведомление об истечении' не реализован — нет ни renewal, ни нотификации об expires_at; (2) БЕЗОПАСНОСТЬ: POST /api/payments/webhook не верифицирует подлинность (нет IP-allowlist ЮKassa, нет повторного GET /v3/payments/{id}) — любой может прислать поддельный {event:payment.succeeded, metadata.user_id} и получить Premium бесплатно. Нужна проверка источника webhook до выдачи плана.",
+      "status_was": "done"
+    },
+    {
+      "id": "TASK-038",
+      "category": "functional",
+      "priority": "low",
+      "description": "Массовая отправка откликов через автоматизацию браузера (Premium)",
+      "acceptance_criteria": [
+        "POST /api/bulk-apply принимает список vacancy_id и запускает фоновую задачу",
+        "Используется Chromedp для автоматизации отправки на платформы (начиная с hh.ru)",
+        "Контроль скорости: не более 5 откликов в минуту",
+        "Статус каждой отправки обновляется в таблице applications",
+        "Endpoint защищён CheckPremium middleware"
+      ],
+      "test_steps": [
+        "Шаг 1: POST /api/bulk-apply {vacancy_ids: [id1, id2, id3]} с Premium JWT — ожидаем 202 Accepted с task_id",
+        "Шаг 2: GET /api/bulk-apply/<task_id>/status — отображается прогресс",
+        "Шаг 3: Проверь, что откликов не отправляется более 5 в минуту (логи воркера)",
+        "Шаг 4: Попытка с Free JWT — ожидаем 403",
+        "Ожидаемый результат: массовая отправка запускается, скорость контролируется"
+      ],
+      "dependencies": ["TASK-017", "TASK-020"],
+      "status": "pending"
+    },
+
+    {
+      "id": "TASK-039",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "[BUGFIX] Исправить критические ошибки компиляции: cmd/main.go и дублирование Job/JobRepo в repository",
+      "notes": "Обнаружено при аудите кода. go build ./... падает с двумя ошибками.",
+      "bugs": [
+        "cmd/main.go содержит голые выражения вне функции (строки 4-6) — файл не является валидным Go",
+        "internal/repository/vacancySort.go полностью дублирует структуры Job и JobRepo из vacancy.go — compile error 'duplicate type'",
+        "internal/repository/vacancySort.go содержит синтаксические ошибки на строках 88 и 100"
+      ],
+      "acceptance_criteria": [
+        "cmd/main.go содержит валидную функцию main() с базовым запуском приложения (config load + db connect + server start)",
+        "internal/repository/vacancySort.go не содержит дублирующих объявлений Job и JobRepo — дублирующие объявления удалены, остаётся только расширенная версия из vacancySort.go",
+        "go build ./... выполняется без ошибок"
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни go build ./... — убедись, что ошибок нет",
+        "Шаг 2: Выполни go vet ./... — убедись, что vet не выдаёт ошибок",
+        "Ожидаемый результат: проект компилируется"
+      ],
+      "dependencies": ["TASK-001"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-040",
+      "category": "functional",
+      "priority": "critical",
+      "description": "[BUGFIX] Исправить логику ExtractWithGoquery в internal/helpers/goquery.go",
+      "notes": "Обнаружен логический баг: функция добавляет новый VacancyMap в список на каждой итерации поля, вместо того чтобы собрать один VacancyMap со всеми полями.",
+      "bugs": [
+        "vacancies = append(vacancies, *result) вызывается внутри цикла по fields — в результате возвращается N копий одного частично заполненного VacancyMap, а не один полный",
+        "result создаётся как один объект вне цикла и мутируется — каждый append добавляет указатель на одну и ту же структуру",
+        "Функция предназначена для парсинга одной страницы с карточками (не поддерживает несколько вакансий на странице)"
+      ],
+      "acceptance_criteria": [
+        "ExtractWithGoquery строит один VacancyMap со всеми полями и возвращает []VacancyMap длиной 1 (для детальных страниц)",
+        "Для списков вакансий (несколько карточек на странице) реализована итерация по контейнеру карточек с извлечением полей внутри каждой карточки",
+        "Написан unit-тест: при входе HTML с двумя карточками вакансий функция возвращает 2 элемента"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти unit-тест helpers_test.go — ExtractWithGoquery с HTML двух карточек возвращает 2 VacancyMap",
+        "Шаг 2: Запусти реальный парсер hh.ru — убедись, что в result не дубликаты полей",
+        "Ожидаемый результат: каждая вакансия — отдельный VacancyMap с полным набором полей"
+      ],
+      "dependencies": ["TASK-039"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-041",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "[АРХИТЕКТУРА] Принять решение и мигрировать хранилище с Cassandra на PostgreSQL согласно PRD",
+      "notes": "Текущий код использует Cassandra (gocql) как основную БД. PRD определяет PostgreSQL как основную БД. Cassandra оптимальна для write-heavy time-series данных, PostgreSQL — для реляционных запросов с фильтрацией. Для агрегатора вакансий с фильтрацией по стеку, зарплате, рынку PostgreSQL предпочтительнее.",
+      "acceptance_criteria": [
+        "Репозиторий вакансий переписан на PostgreSQL (pgx/v5 или GORM) вместо Cassandra",
+        "Cassandra-клиент (pkg/db/cassandra.go) и зависимость gocql удалены или перемещены в отдельный опциональный пакет",
+        "ClickHouse клиент (pkg/db/clickhouse.go) — решить: нужен ли он для аналитики, или удалить",
+        "Схема БД из cassandra.cql перенесена в SQL-миграцию PostgreSQL (postgres.sql обновлён)",
+        "go build ./... проходит после изменений"
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни миграцию PostgreSQL — таблица vacancies создана с нужными полями",
+        "Шаг 2: Запусти JobRepo.Create() для тестовой вакансии — запись появляется в PostgreSQL",
+        "Шаг 3: Запусти JobRepo.ListBySource() — возвращает ранее сохранённые записи",
+        "Шаг 4: go build ./... — без ошибок",
+        "Ожидаемый результат: вакансии хранятся в PostgreSQL, Cassandra-код удалён"
+      ],
+      "dependencies": ["TASK-039", "TASK-003"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-042",
+      "category": "infrastructure",
+      "priority": "high",
+      "description": "[BUGFIX] Очистить и дополнить pkg/config/config.go — убрать нерелевантные поля, добавить нужные",
+      "notes": "Config содержит поля от предыдущего проекта (KafkaConfig, FileConfig, SSEPort, GRPCPort, chatdb DSN по умолчанию). Не хватает полей для Telegram-бота, AI-провайдеров, парсинга.",
+      "bugs": [
+        "KafkaConfig присутствует, но Kafka не входит в стек PRD на MVP",
+        "FileConfig (сегменты, flush) — артефакт другого проекта",
+        "PostgresDSN по умолчанию указывает на 'chatdb' — должен быть 'aggregator'",
+        "Отсутствуют поля: TelegramBotToken, GeminiAPIKey, GroqAPIKey, ProxyURL, ParseInterval"
+      ],
+      "acceptance_criteria": [
+        "Config содержит только релевантные поля: Env, HTTPPort, PostgresDSN, Redis, TelegramBotToken, GeminiAPIKey, GroqAPIKey, ProxyURL, ParseInterval",
+        "KafkaConfig и FileConfig удалены (или закомментированы с пометкой 'post-MVP')",
+        "Все поля читаются из ENV с разумными значениями по умолчанию",
+        "postgres DSN по умолчанию указывает на базу 'aggregator'"
+      ],
+      "test_steps": [
+        "Шаг 1: config.Load() без ENV — убедись, что возвращается конфиг с дефолтными значениями без паники",
+        "Шаг 2: Установи TELEGRAM_BOT_TOKEN=test — убедись, что cfg.TelegramBotToken == 'test'",
+        "Шаг 3: go build ./... — без ошибок",
+        "Ожидаемый результат: конфиг содержит только нужные поля, всё читается из ENV"
+      ],
+      "dependencies": ["TASK-039"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-043",
+      "category": "functional",
+      "priority": "high",
+      "description": "[BUGFIX] Исправить ложные срабатывания ShadowChecker и улучшить эвристики",
+      "notes": "Текущий ShadowChecker помечает как теневые вакансии, упоминающие слово 'telegram' — что означает ложные срабатывания для вакансий из Telegram-каналов. Также эвристики слабые.",
+      "bugs": [
+        "strings.Contains(text, 'telegram') помечает вакансии из TG-каналов как подозрительные — false positive",
+        "Порог is_shadow=true при score >= 50 слишком низкий: вакансия без зарплаты (score=10) + короткое описание (score=30) = 40, но граница близка",
+        "Проверка 'easy money' и '100% guaranteed' только на английском — упускает русские фразы"
+      ],
+      "acceptance_criteria": [
+        "Проверка на 'telegram'/'whatsapp' применяется только к источникам типа website, не к telegram-источникам",
+        "Добавлены русскоязычные паттерны-маркеры теневых вакансий: 'лёгкий заработок', 'гарантированный доход', 'без опыта от X рублей'",
+        "Написан unit-тест: вакансия из TG-канала с упоминанием telegram в тексте НЕ помечается как shadow",
+        "Написан unit-тест: вакансия с пустым title и подозрительными фразами помечается как shadow"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти unit-тест — вакансия с source=telegram и text='найди нас в telegram' → is_shadow=false",
+        "Шаг 2: Запусти unit-тест — вакансия с title='Работа', description='лёгкий заработок, без опыта' → is_shadow=true",
+        "Шаг 3: go test ./internal/service/... — все тесты проходят",
+        "Ожидаемый результат: shadow checker не даёт false positive по telegram-источникам"
+      ],
+      "dependencies": ["TASK-039"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-044",
+      "category": "functional",
+      "priority": "high",
+      "description": "[BUGFIX] Реализовать пустые заглушки: SorterService, RestService, SenderService, router/router.go",
+      "notes": "Файлы существуют но содержат только 'package service' / 'package router' без кода. TimerService не интегрирован с реальной БД — результаты парсинга теряются (detailVacancy и _ = models.VacancyMap{} никуда не сохраняются).",
+      "bugs": [
+        "SorterService.go пустой — сортировка вакансий не реализована (хотя VacancyQueryService уже есть в vacancy_query_service.go)",
+        "RestService.go пустой — нет HTTP-хендлеров",
+        "SenderService.go пустой — отправка уведомлений не реализована",
+        "router/router.go пустой — роутер не настроен",
+        "TimerService: detailVacancy не сохраняется в БД, результаты парсинга теряются"
+      ],
+      "acceptance_criteria": [
+        "SorterService.go либо удалён (логика перенесена в VacancyQueryService), либо делегирует к нему — дублирования нет",
+        "RestService.go содержит хендлеры GET /vacancies и GET /vacancies/:id, использует VacancyAdminService",
+        "router/router.go регистрирует маршруты через Gin и подключает RestService",
+        "TimerService сохраняет спарсенные вакансии в репозиторий после парсинга детальной страницы"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти сервер, выполни GET /vacancies — ожидаем 200 OK",
+        "Шаг 2: Запусти TimerService с реальным источником — через 1 итерацию в БД появляются записи",
+        "Шаг 3: go build ./... — без ошибок",
+        "Ожидаемый результат: роутер, хендлеры и воркер работают end-to-end"
+      ],
+      "dependencies": ["TASK-039", "TASK-041"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-045",
+      "category": "infrastructure",
+      "priority": "high",
+      "description": "[BUGFIX] Реализовать точку входа приложения: cmd/main.go, internal/cmd/aggregator.go, server.go, bot.go",
+      "notes": "cmd/main.go сломан (синтаксическая ошибка). internal/cmd/*.go файлы пустые. Приложение не запускается.",
+      "bugs": [
+        "cmd/main.go содержит голые выражения вне функции — не компилируется",
+        "internal/cmd/aggregator.go — пустой файл",
+        "internal/cmd/server.go — пустой файл",
+        "internal/cmd/bot.go — пустой файл"
+      ],
+      "acceptance_criteria": [
+        "cmd/main.go содержит main() которая: загружает config, подключается к PostgreSQL и Redis, запускает HTTP-сервер и агрегатор в горутинах",
+        "internal/cmd/aggregator.go реализует RunAggregator(ctx, cfg) — запуск TimerService с конфигом",
+        "internal/cmd/server.go реализует RunServer(ctx, cfg) — инициализация Gin-роутера и запуск на cfg.HTTPPort",
+        "internal/cmd/bot.go реализует RunBot(ctx, cfg) — заглушка для Telegram-бота (пока просто log.Println)",
+        "go run cmd/main.go запускает приложение без паники"
+      ],
+      "test_steps": [
+        "Шаг 1: go run cmd/main.go — сервер стартует, в логах 'listening on :8080'",
+        "Шаг 2: curl http://localhost:8080/health — ответ 200 OK",
+        "Шаг 3: Ctrl+C — graceful shutdown без паники",
+        "Ожидаемый результат: приложение запускается и останавливается корректно"
+      ],
+      "dependencies": ["TASK-039", "TASK-041", "TASK-044"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-046",
+      "category": "functional",
+      "priority": "high",
+      "description": "Ротация User-Agent и базовая защита от блокировок в парсерах",
+      "notes": "Текущий FetchWithColly использует дефолтный Colly User-Agent. Задержки и ротация не реализованы. Пункт из README: 'Агрегация данных в фоне, обход блокировок, задержки'.",
+      "acceptance_criteria": [
+        "FetchWithColly принимает опции: список User-Agent для ротации, диапазон задержки (min/max)",
+        "Перед каждым запросом случайно выбирается User-Agent из пула (минимум 10 вариантов реальных браузеров)",
+        "Между запросами к одному домену случайная задержка в диапазоне 1–3 секунды",
+        "Colly настроен: RespectRobotsTxt=false, MaxBodySize разумный, retry при 429/503",
+        "Поддержка HTTP-прокси через PROXY_URL из конфига (опционально)"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти парсер 5 раз подряд — проверь логи, User-Agent меняется каждый раз",
+        "Шаг 2: Установи PROXY_URL в .env — убедись, что запросы идут через прокси (проверь через внешний сервис что-ли или логи)",
+        "Шаг 3: Измерь время между запросами — минимум 1 секунда задержки",
+        "Ожидаемый результат: каждый запрос с разным User-Agent, задержки соблюдаются"
+      ],
+      "dependencies": ["TASK-040"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-047",
+      "category": "functional",
+      "priority": "high",
+      "description": "Дедупликация вакансий по fingerprint (URL + title + company)",
+      "notes": "Пункт из README: 'Агрегация данных в фоне, обход блокировок, задержки'. Текущий код не реализует дедупликацию — повторный парсинг создаёт дубликаты.",
+      "acceptance_criteria": [
+        "Перед сохранением вакансии вычисляется fingerprint: SHA256(lowercase(url + title + company))",
+        "Вакансия не сохраняется, если запись с таким fingerprint уже существует в БД",
+        "Fingerprint хранится как отдельное поле в таблице vacancies с UNIQUE индексом",
+        "BatchInsert пропускает дубликаты (ON CONFLICT DO NOTHING в PostgreSQL)"
+      ],
+      "test_steps": [
+        "Шаг 1: Вставь вакансию, запусти парсер повторно для того же источника",
+        "Шаг 2: SQL: SELECT COUNT(*) FROM vacancies WHERE title = '<тестовый title>' — должна быть ровно 1 запись",
+        "Шаг 3: go test ./internal/service/... — тест дедупликации проходит",
+        "Ожидаемый результат: повторный парсинг не создаёт дубликатов"
+      ],
+      "dependencies": ["TASK-041"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-048",
+      "category": "functional",
+      "priority": "medium",
+      "description": "Парсер закрытых Telegram-каналов через Bot API (getUpdates / webhook)",
+      "notes": "info.md упоминает два варианта TG-парсинга: 1. Публичный через t.me/s/channel (уже реализован в TelegramWebScraping) и 2. Через Bot API getUpdates для каналов где есть токен бота. Текущий TelegramWebScraping покрывает только публичные каналы.",
+      "acceptance_criteria": [
+        "Реализован TelegramBotParser — читает сообщения через Bot API getUpdates или webhook",
+        "Из сообщений извлекаются: текст (title), первая ссылка (url), дата (published_at)",
+        "Парсер активируется для источников с заполненным полем BotToken в SourceConfig",
+        "FactoryService возвращает TelegramBotParser для platform='telegram_bot' (сейчас закомментировано)"
+      ],
+      "test_steps": [
+        "Шаг 1: Настрой BOT_TOKEN для тестового канала, запусти парсер",
+        "Шаг 2: SQL: SELECT COUNT(*) FROM vacancies WHERE source = 'telegram_bot_<channel>' — записи появились",
+        "Шаг 3: Убедись, что FactoryService правильно выбирает парсер по platform",
+        "Ожидаемый результат: вакансии из закрытых TG-каналов сохраняются"
+      ],
+      "dependencies": ["TASK-044"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-049",
+      "category": "functional",
+      "priority": "medium",
+      "description": "Парсеры дополнительных СНГ-источников: rabota.ru, SuperJob, Avito Работа, зарплата.ру",
+      "notes": "README перечисляет эти источники как приоритетные для СНГ-рынка. TASK-029 покрывает Habr/Getmatch/Geekjob. Реализовано через parser.CardSources (selectors из docs/samples, тесты в card_samples_test.go): rabota.ru, superjob.ru, zarplata.ru. Avito отдаёт антибот-страницу (captcha) — перенесён в TASK-057.",
+      "acceptance_criteria": [
+        "Реализованы конфигурации SourceConfig с CSS-селекторами для: rabota.ru, superjob.ru, avito.ru/rabota, zarplata.ru",
+        "Каждый источник добавлен в ConfigParserService() как отдельная запись",
+        "Добавлены в таблицу sources с market=cis и is_active=true",
+        "Парсинг запускается без ошибок, извлекаются минимально: title, company, salary, url"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти парсер для superjob: go run cmd/main.go --source=superjob --stack=golang",
+        "Шаг 2: SQL: SELECT COUNT(*) FROM vacancies WHERE source = 'superjob.ru' — > 0",
+        "Шаг 3: Повтори для rabota.ru и avito",
+        "Ожидаемый результат: вакансии с 3+ новых источников появляются в БД"
+      ],
+      "dependencies": ["TASK-029"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-050",
+      "category": "functional",
+      "priority": "low",
+      "description": "AI follow-up агент и генератор автоответов работодателям (Premium)",
+      "notes": "Пункт из README: 'AI-агент для follow-up писем и автоответов работодателям'. Не вошло в предыдущие задачи.",
+      "acceptance_criteria": [
+        "POST /api/ai/follow-up генерирует follow-up письмо по шаблону на основе данных отклика (компания, должность, дата подачи)",
+        "POST /api/ai/auto-reply генерирует ответ на письмо работодателя (принимает текст входящего письма)",
+        "Оба endpoint'а защищены CheckPremium middleware",
+        "Генерация выполняется через AI-клиент из TASK-024"
+      ],
+      "test_steps": [
+        "Шаг 1: POST /api/ai/follow-up {application_id} с Premium JWT — получаем сгенерированный текст",
+        "Шаг 2: POST /api/ai/auto-reply {message_text: 'Спасибо за отклик...'} — получаем сгенерированный ответ",
+        "Шаг 3: Попытка с Free JWT — ожидаем 403",
+        "Ожидаемый результат: follow-up и auto-reply генерируются для Premium"
+      ],
+      "dependencies": ["TASK-024", "TASK-017", "TASK-020"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-051",
+      "category": "functional",
+      "priority": "low",
+      "description": "RSS-парсер вакансий для источников с RSS-лентами",
+      "notes": "info.md упоминает: 'если есть RSS-ленты вакансий, то нужен отдельный парсер под это'. Некоторые источники (например, Remote OK, Jobspresso) предоставляют RSS.",
+      "acceptance_criteria": [
+        "Реализован RSSParser — читает RSS/Atom ленты и извлекает: title, link (url), pubDate, description",
+        "FactoryService возвращает RSSParser для platform='vacancy_rss' (сейчас закомментировано)",
+        "Поддерживаются форматы RSS 2.0 и Atom",
+        "Результаты сохраняются в vacancies через тот же репозиторий"
+      ],
+      "test_steps": [
+        "Шаг 1: Настрой тестовый RSS-источник (например, remoteok.com/remote-jobs.rss)",
+        "Шаг 2: Запусти парсер — вакансии появляются в БД",
+        "Шаг 3: Убедись, что FactoryService выбирает RSSParser по platform='vacancy_rss'",
+        "Ожидаемый результат: RSS-источники парсятся и вакансии сохраняются"
+      ],
+      "dependencies": ["TASK-044"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-052",
+      "category": "infrastructure",
+      "priority": "low",
+      "description": "[CLEANUP] Удалить пустые файлы-артефакты pkg/utils и пустую директорию internal/covergen",
+      "notes": "Обнаружено при аудите кода. Файлы содержат только 'package utils' без кода — артефакты предыдущего проекта. internal/covergen — пустая директория.",
+      "bugs": [
+        "pkg/utils/summarization.go содержит только 'package utils' — пустая заглушка",
+        "pkg/utils/embeddings.go содержит только 'package utils' — пустая заглушка",
+        "pkg/utils/search.go содержит только 'package utils' — пустая заглушка",
+        "internal/covergen/ — пустая директория без файлов"
+      ],
+      "acceptance_criteria": [
+        "Пустые файлы pkg/utils/{summarization,embeddings,search}.go удалены",
+        "Пустая директория internal/covergen удалена",
+        "go build ./... проходит без ошибок"
+      ],
+      "test_steps": [
+        "Шаг 1: Выполни go build ./... — без ошибок",
+        "Шаг 2: Убедись, что удалённые файлы нигде не импортируются (grep)",
+        "Ожидаемый результат: артефакты удалены, проект собирается"
+      ],
+      "dependencies": ["TASK-039"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-053",
+      "category": "functional",
+      "priority": "medium",
+      "description": "[STUB] SenderService — подключить реальный Telegram-транспорт для уведомлений",
+      "notes": "Обнаружено при аудите кода. SenderService.Send при отсутствии транспорта только логирует ('заглушка до TASK-021/023'). Email-транспорт реализован (mailer.go), Telegram-транспорт не зарегистрирован.",
+      "bugs": [
+        "SenderService.go: при канале 'telegram' нет зарегистрированного Sender — уведомление только пишется в лог",
+        "Нет реализации Sender, отправляющей сообщение через Telegram Bot API"
+      ],
+      "acceptance_criteria": [
+        "Реализован TelegramSender (implements Sender), отправляющий сообщение по chat_id через Bot API",
+        "TelegramSender регистрируется в SenderService для канала 'telegram'",
+        "Notification.To для канала telegram трактуется как telegram chat_id",
+        "Написан unit-тест диспетчеризации в зарегистрированный транспорт"
+      ],
+      "test_steps": [
+        "Шаг 1: Зарегистрируй TelegramSender, вызови Send с Channel='telegram' — мок Bot API получает сообщение",
+        "Шаг 2: go test ./internal/service/... — тесты проходят",
+        "Ожидаемый результат: уведомления уходят в Telegram, а не только в лог"
+      ],
+      "dependencies": ["TASK-044", "TASK-022"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-054",
+      "category": "functional",
+      "priority": "low",
+      "description": "[STUB] Telegram-бот — персонализация выдачи и сохранение настроек/фильтров",
+      "notes": "Обнаружено при аудите кода. В internal/bot/bot.go marketForUser захардкожен на 'cis' для всех (даже привязанных пользователей). handleFilter не сохраняет выбранные фильтры. handleSettings не управляет подписками.",
+      "bugs": [
+        "marketForUser всегда возвращает 'cis' — персонализация по предпочтениям пользователя не реализована",
+        "handleFilter показывает кнопки, но выбор не сохраняется и не влияет на /search",
+        "handleSettings не позволяет управлять подписками на уведомления из бота"
+      ],
+      "acceptance_criteria": [
+        "Выбор фильтров (рынок/формат) сохраняется per-chat (in-memory или Redis) и применяется в /search",
+        "marketForUser использует сохранённый выбор/предпочтение пользователя вместо хардкода",
+        "handleSettings позволяет включить/выключить уведомления (связь с notification_settings)"
+      ],
+      "test_steps": [
+        "Шаг 1: Выбери 'Глобальный' в /filter, затем /search golang — выдача с market=global",
+        "Шаг 2: В /settings отключи уведомления — настройка сохраняется",
+        "Ожидаемый результат: фильтры и настройки бота персистентны и применяются"
+      ],
+      "dependencies": ["TASK-022", "TASK-023"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-055",
+      "category": "functional",
+      "priority": "medium",
+      "description": "RSS-источники вакансий из README (тип vacancy_rss)",
+      "notes": "Группировка по типу парсера. Источники публикуют RSS/Atom-ленты — подключаются через готовый RSSParser (TASK-051). Ленты проверены вживую 2026-06-29. Remote.co и jobs.devby.io рабочего публичного RSS не имеют — перенесены в TASK-056.",
+      "sites": [
+        "We Work Remotely — https://weworkremotely.com/remote-jobs.rss (ПРОВЕРЕНО: 15 элементов); бэкенд: https://weworkremotely.com/categories/remote-back-end-programming-jobs.rss",
+        "Jobspresso — https://jobspresso.co/?feed=job_feed (ПРОВЕРЕНО: 13 элементов)",
+        "Remote OK — https://remoteok.com/remote-golang-jobs.rss (фид реальный, но 403 ботам — нужна ротация User-Agent из TASK-046)",
+        "Golang Cafe — https://golang.cafe/golang-developer-jobs.rss (вероятный URL, при проверке 429 — подтвердить при парсинге)"
+      ],
+      "acceptance_criteria": [
+        "Для каждого сайта заведена запись SourceConfig с Platform='vacancy_rss' и URL рабочей ленты",
+        "Источники добавлены в ConfigParserService и в таблицу sources (market проставлен: global/cis)",
+        "Парсинг каждой ленты возвращает минимум title, url, published_at без ошибок",
+        "Если у сайта нет RSS — он исключён отсюда и помечен для TASK-056"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти парсинг каждой ленты — вакансии появляются в БД",
+        "Шаг 2: SQL: SELECT COUNT(*) FROM vacancies WHERE source = '<имя источника>' — > 0",
+        "Ожидаемый результат: RSS-источники из README парсятся"
+      ],
+      "dependencies": ["TASK-051"],
+      "status": "done"
+    },
+
+    {
+      "id": "TASK-056",
+      "category": "functional",
+      "priority": "medium",
+      "description": "HTML-источники вакансий из README по CSS-селекторам (тип web_scraping)",
+      "notes": "Группировка по типу парсера. РЕАЛИЗОВАНО через parser.CardSources + card_samples_test.go (селекторы из docs/samples): work.ua, rabota.by, praca.by, jobs.devby.io (rabota.ru/superjob/zarplata — в TASK-049). olx.ua — селекторы валидны, но по golang выдаёт книги маркетплейса, заведён is_active=false. ОСТАЛОСЬ: arc.dev/remote.co/wellfound — SPA на Next.js, данные в __NEXT_DATA__, нужен JSON-парсер (не CSS). Пересохранить с правильным URL: aidoos, krop, belmeta, enbek.kz, gorodrabot.kz, golangprojects, geeklink (вели на 404/лендинг).",
+      "sites": [
+        "work.ua (cis)",
+        "OLX.ua (cis)",
+        "Rabota.by (cis)",
+        "Belmeta.com (cis)",
+        "Praca.by (cis)",
+        "GorodRabot.kz (cis)",
+        "Enbek.kz (cis)",
+        "Remote.co (global, перенесён из TASK-055 — нет RSS)",
+        "jobs.devby.io (cis, перенесён из TASK-055 — нет RSS)",
+        "Golang Projects (global)",
+        "Krop (global)",
+        "Geeklink (global)",
+        "AiDOOS (global)",
+        "Arc.dev (global, SPA/Playwright)",
+        "Wellfound (global, SPA/Playwright)"
+      ],
+      "acceptance_criteria": [
+        "Для каждого сайта заведён SourceConfig с Platform='web_scraping', URL поиска, ListSelector и Fields (title/company/salary/url)",
+        "Источники добавлены в ConfigParserService и в таблицу sources с корректным market",
+        "Парсинг извлекает минимум title и url; salary/company — где доступно",
+        "Сайты, которые не отдают контент даже через Playwright (антибот), помечаются is_active=false и переносятся в TASK-057"
+      ],
+      "test_steps": [
+        "Шаг 1: Запусти парсер каждого источника — в БД появляются вакансии",
+        "Шаг 2: SQL: SELECT title, url FROM vacancies WHERE source = '<имя>' LIMIT 5 — поля заполнены",
+        "Шаг 3: Повторный запуск не плодит дубликаты (дедуп по fingerprint, TASK-047)",
+        "Ожидаемый результат: HTML-источники из README парсятся по селекторам"
+      ],
+      "dependencies": ["TASK-029", "TASK-049"],
+      "status": "partial",
+      "done_note": "Реализовано: work.ua, rabota.by, praca.by, jobs.devby.io, gorodrabot.kz, belmeta.com, enbek.kz (CardSources) + arc.dev, remote.co (NextDataSources, __NEXT_DATA__). olx.ua is_active=false (выдаёт книги). ОСТАЛОСЬ как мелкий долг: wellfound (Apollo-кэш + антибот), golangprojects (ждёт пересохранения образца), geeklink (сайт отдаёт ERROR 520).",
+    "status_note_pending_items": ["wellfound", "golangprojects", "geeklink"]
+    },
+
+    {
+      "id": "TASK-057",
+      "category": "functional",
+      "priority": "low",
+      "description": "[ИССЛЕДОВАНИЕ] Непарсибельные источники из README — официальный API или отказ",
+      "notes": "Группировка по типу. Эти площадки нельзя надёжно/легально брать парсингом: жёсткий антибот, обязательная авторизация, закрытые сети по заявке, либо прямой запрет в ToS. Для каждого нужно решение: официальный API (если есть и приемлем по цене/правилам) либо явный отказ. Реализация парсингом по умолчанию НЕ ведётся.",
+      "sites": [
+        "LinkedIn — антибот + ToS-запрет; только официальный Jobs API по партнёрству",
+        "Upwork — нужен OAuth API; парсинг запрещён",
+        "Fiverr Pro — нет публичного API вакансий; антибот",
+        "Freelancer.com — есть официальный API",
+        "Toptal — закрытая сеть по заявке, листинга нет",
+        "Turing — закрытая AI-площадка, листинга нет",
+        "Lemon.io — закрытый маркетплейс",
+        "Gun.io — закрытая фриланс-площадка",
+        "CloudDevs — агентство, публичного борда нет",
+        "Braintrust — GraphQL API + антибот",
+        "X-Team — агентство, публичного листинга вакансий нет",
+        "Avito Работа — антибот-страница (captcha/«Доступ ограничен»), перенесён из TASK-049"
+      ],
+      "acceptance_criteria": [
+        "По каждому сайту задокументировано: есть ли официальный API, его условия и стоимость",
+        "Для сайтов с приемлемым API — заведена отдельная задача на интеграцию",
+        "Для остальных — зафиксирован обоснованный отказ (антибот/ToS/нет листинга)",
+        "Ни один сайт из списка не парсится в обход ToS"
+      ],
+      "test_steps": [
+        "Шаг 1: Для каждого источника проверь наличие и условия официального API",
+        "Шаг 2: Зафиксируй решение (API-интеграция или отказ) в docs",
+        "Ожидаемый результат: по каждому непарсибельному источнику есть решение"
+      ],
+      "dependencies": ["TASK-049"],
+      "status": "pending"
+    }
+  ]
+}

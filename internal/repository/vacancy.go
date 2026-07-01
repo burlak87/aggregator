@@ -2,152 +2,444 @@ package repository
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"aggregator/pkg/db"
 
-	"github.com/gocql/gocql"
+	"github.com/jackc/pgx/v5"
 )
 
+// Job — вакансия в хранилище. Source — имя источника (sources.name),
+// ID — uuid строки в таблице vacancies.
 type Job struct {
-	Source      string            `json:"source"`
-	ID          gocql.UUID        `json:"id"`
-	Title       string            `json:"title"`
-	Description string            `json:"description"`
-	Salary      int               `json:"salary"`
-	Published   time.Time         `json:"published"`
-	Metadata    map[string]string `json:"metadata"` // Для доп. полей
+	Source       string            `json:"source"`
+	SourceType   string            `json:"source_type"` // website | telegram
+	ID           string            `json:"id"`
+	Title        string            `json:"title"`
+	Company      string            `json:"company"`
+	Location     string            `json:"location"`
+	URL          string            `json:"url"`
+	Description  string            `json:"description"`
+	Requirements string            `json:"requirements"`
+	Skills       []string          `json:"skills"`
+	Salary       int               `json:"salary"` // salary_min
+	SalaryMax    int               `json:"salary_max"`
+	Currency     string            `json:"currency"`
+	Market       string            `json:"market"`
+	WorkFormat   string            `json:"work_format"`
+	Level        string            `json:"level"`
+	Published    time.Time         `json:"published"`
+	Metadata     map[string]string `json:"metadata"`
+	MatchScore   int               `json:"match_score"`
+	Rank         int               `json:"rank"`
+	IsShadow     bool              `json:"is_shadow"`
+	ShadowReason string            `json:"shadow_reason"`
 }
 
-// JobRepo — теперь структура объявлена
 type JobRepo struct {
-	client db.ClientCassandra
+	client db.ClientPostgres
 }
 
-// NewJobRepo — конструктор для инициализации
-func NewJobRepo(client db.ClientCassandra) *JobRepo {
+func NewJobRepo(client db.ClientPostgres) *JobRepo {
 	return &JobRepo{client: client}
 }
 
-func (r *JobRepo) Create(ctx context.Context, j Job) error {
-	if j.ID.String() == "00000000-0000-0000-0000-000000000000" {
-		j.ID = gocql.TimeUUID()
+const jobColumns = `v.id, s.name, s.type, v.title, v.company, v.location, v.url, v.description,
+	v.requirements, v.skills,
+	COALESCE(v.salary_min, 0), COALESCE(v.salary_max, 0), v.currency,
+	v.market, COALESCE(v.work_format, ''), COALESCE(v.level, ''),
+	COALESCE(v.published_at, v.created_at), v.metadata,
+	v.match_score, v.rank, v.is_shadow, v.shadow_reason`
+
+// ensureSource возвращает id источника по имени, создавая запись при необходимости.
+func (r *JobRepo) ensureSource(ctx context.Context, name string) (string, error) {
+	if name == "" {
+		return "", errors.New("empty source name")
 	}
-	if j.Published.IsZero() {
-		j.Published = time.Now()
+
+	var id string
+	err := r.client.QueryRow(ctx, `
+		INSERT INTO sources (name, url)
+		VALUES ($1, '')
+		ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+		RETURNING id`, name).Scan(&id)
+	if err != nil {
+		return "", fmt.Errorf("ensure source %q: %w", name, err)
 	}
+	return id, nil
+}
+
+const insertJobSQL = `
+	INSERT INTO vacancies (id, source_id, title, company, location, url, description, requirements, skills,
+	                       salary_min, salary_max, currency,
+	                       published_at, metadata, match_score, rank, is_shadow, shadow_reason, fingerprint)
+	VALUES (COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2, $3, $4, $5,
+	        COALESCE(NULLIF($6, ''), 'urn:aggregator:' || gen_random_uuid()::text),
+	        $7, $8, $9, NULLIF($10, 0), NULLIF($11, 0), $12, $13, $14, $15, $16, $17, $18, $19)
+	ON CONFLICT DO NOTHING`
+
+// Fingerprint — стабильный отпечаток вакансии для дедупликации:
+// SHA256(lower(url + title + company)). Должен совпадать с формулой бэкфилла
+// в миграции 000006.
+func Fingerprint(url, title, company string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(url + title + company)))
+	return hex.EncodeToString(sum[:])
+}
+
+func (r *JobRepo) insertArgs(j Job, sourceID string) []any {
 	if j.Metadata == nil {
-		j.Metadata = make(map[string]string)
+		j.Metadata = map[string]string{}
 	}
-
-	return r.client.Exec(ctx, `
-        INSERT INTO aggregator.jobs (source, id, title, description, salary, published, metadata)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		j.Source, j.ID, j.Title, j.Description, j.Salary, j.Published, j.Metadata)
+	if j.Skills == nil {
+		j.Skills = []string{}
+	}
+	var published *time.Time
+	if !j.Published.IsZero() {
+		published = &j.Published
+	}
+	return []any{
+		j.ID, sourceID, j.Title, j.Company, j.Location, j.URL, j.Description, j.Requirements, j.Skills,
+		j.Salary, j.SalaryMax, j.Currency,
+		published, j.Metadata, j.MatchScore, j.Rank, j.IsShadow, j.ShadowReason,
+		Fingerprint(j.URL, j.Title, j.Company),
+	}
 }
 
-func (r *JobRepo) GetByID(ctx context.Context, source string, id gocql.UUID) (*Job, error) {
-	iter, err := r.client.Query(ctx, `SELECT id, title, description, salary, published
-        FROM aggregator.jobs WHERE source = ? AND id = ?`, source, id)
+func (r *JobRepo) Create(ctx context.Context, j Job) error {
+	sourceID, err := r.ensureSource(ctx, j.Source)
 	if err != nil {
-		return nil, err
-	}
-	defer iter.Close()
-
-	var j Job
-	j.Source = source
-	// Используем Scanner для удобства
-	scanner := iter.Scanner()
-	if !scanner.Next() {
-		return nil, nil // Not found
+		return err
 	}
 
-	if err := scanner.Scan(&j.ID, &j.Title, &j.Description, &j.Salary, &j.Published); err != nil {
-		return nil, err
-	}
-	return &j, scanner.Err()
+	_, err = r.client.Exec(ctx, insertJobSQL, r.insertArgs(j, sourceID)...)
+	return err
 }
 
-func (r *JobRepo) Update(ctx context.Context, source string, id gocql.UUID, title, desc string, salary int) error {
-	return r.client.Exec(ctx, `UPDATE aggregator.jobs
-        SET title = ?, description = ?, salary = ?
-        WHERE source = ? AND id = ? IF EXISTS`,
-		title, desc, salary, source, id)
-}
-
-func (r *JobRepo) Delete(ctx context.Context, source string, id gocql.UUID) error {
-	return r.client.Exec(ctx, `DELETE FROM aggregator.jobs WHERE source = ? AND id = ? IF EXISTS`, source, id)
-}
-
+// BatchInsert вставляет вакансии, пропуская дубликаты по url.
 func (r *JobRepo) BatchInsert(ctx context.Context, jobs []Job) error {
-	batch := r.client.NewBatch(ctx, gocql.LoggedBatch)
-	stmt := `INSERT INTO aggregator.jobs (source, id, title, description, salary, published) VALUES (?, ?, ?, ?, ?, ?)`
-
 	for _, j := range jobs {
-		batch.Query(stmt, j.Source, j.ID, j.Title, j.Description, j.Salary, j.Published)
+		if err := r.Create(ctx, j); err != nil {
+			return err
+		}
 	}
-
-	return r.client.ExecuteBatch(ctx, batch)
+	return nil
 }
 
-// ListBySource — получение вакансий конкретного источника
+func (r *JobRepo) GetByID(ctx context.Context, source, id string) (*Job, error) {
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v
+		JOIN sources s ON s.id = v.source_id
+		WHERE s.name = $1 AND v.id = $2::uuid`, source, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	jobs, err := scanJobs(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(jobs) == 0 {
+		return nil, nil // not found
+	}
+	return &jobs[0], nil
+}
+
+func (r *JobRepo) Update(ctx context.Context, source, id, title, desc string, salary int) error {
+	_, err := r.client.Exec(ctx, `
+		UPDATE vacancies v
+		SET title = $1, description = $2, salary_min = NULLIF($3, 0)
+		FROM sources s
+		WHERE s.id = v.source_id AND s.name = $4 AND v.id = $5::uuid`,
+		title, desc, salary, source, id)
+	return err
+}
+
+func (r *JobRepo) UpdateRank(ctx context.Context, source, id string, rank, matchScore int, isShadow bool, shadowReason string) error {
+	_, err := r.client.Exec(ctx, `
+		UPDATE vacancies v
+		SET rank = $1, match_score = $2, is_shadow = $3, shadow_reason = $4
+		FROM sources s
+		WHERE s.id = v.source_id AND s.name = $5 AND v.id = $6::uuid`,
+		rank, matchScore, isShadow, shadowReason, source, id)
+	return err
+}
+
+func (r *JobRepo) Delete(ctx context.Context, source, id string) error {
+	_, err := r.client.Exec(ctx, `
+		DELETE FROM vacancies v
+		USING sources s
+		WHERE s.id = v.source_id AND s.name = $1 AND v.id = $2::uuid`, source, id)
+	return err
+}
+
+func (r *JobRepo) DeleteBySource(ctx context.Context, source string) error {
+	_, err := r.client.Exec(ctx, `
+		DELETE FROM vacancies v
+		USING sources s
+		WHERE s.id = v.source_id AND s.name = $1`, source)
+	return err
+}
+
 func (r *JobRepo) ListBySource(ctx context.Context, source string) ([]Job, error) {
-	// Добавили metadata в SELECT
-	query := `SELECT id, title, description, salary, published, metadata
-	          FROM aggregator.jobs WHERE source = ? LIMIT 100`
-
-	iter, err := r.client.Query(ctx, query, source)
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v
+		JOIN sources s ON s.id = v.source_id
+		WHERE s.name = $1
+		ORDER BY COALESCE(v.published_at, v.created_at) DESC
+		LIMIT 100`, source)
 	if err != nil {
 		return nil, err
 	}
-	defer iter.Close()
+	defer rows.Close()
 
-	return r.scanJobs(source, iter)
+	return scanJobs(rows)
 }
 
-// ReadAll — Метод для получения всех вакансий (ВНИМАНИЕ: в Cassandra это медленно из-за ALLOW FILTERING или полного скана)
 func (r *JobRepo) ReadAll(ctx context.Context) ([]Job, error) {
-	// В ReadAll мы читаем и source тоже
-	query := `SELECT source, id, title, description, salary, published, metadata FROM aggregator.jobs`
-
-	iter, err := r.client.Query(ctx, query)
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v
+		JOIN sources s ON s.id = v.source_id
+		ORDER BY COALESCE(v.published_at, v.created_at) DESC`)
 	if err != nil {
 		return nil, err
 	}
-	defer iter.Close()
+	defer rows.Close()
 
-	var jobs []Job
-	scanner := iter.Scanner()
-	for scanner.Next() {
-		var j Job
-		err := scanner.Scan(&j.Source, &j.ID, &j.Title, &j.Description, &j.Salary, &j.Published, &j.Metadata)
-		if err != nil {
-			return nil, err
-		}
-		jobs = append(jobs, j)
-	}
-	return jobs, scanner.Err()
+	return scanJobs(rows)
 }
 
-// Вспомогательный метод для сканирования
-func (r *JobRepo) scanJobs(source string, iter *gocql.Iter) ([]Job, error) {
-	var jobs []Job
-	scanner := iter.Scanner()
-	for scanner.Next() {
-		var j Job
-		// Если source передан пустой (например, в ReadAll),
-		// то он должен быть в SELECT и сканироваться в j.Source
-		if source != "" {
-			j.Source = source
-		}
+// UpdateDetails дополняет вакансию данными детальной страницы.
+func (r *JobRepo) UpdateDetails(ctx context.Context, url, description, requirements string, skills []string) error {
+	if skills == nil {
+		skills = []string{}
+	}
+	_, err := r.client.Exec(ctx, `
+		UPDATE vacancies
+		SET description = $1, requirements = $2, skills = $3
+		WHERE url = $4`, description, requirements, skills, url)
+	return err
+}
 
-		// Важно: порядок полей должен строго соответствовать SELECT в вызывающем методе
-		err := scanner.Scan(&j.ID, &j.Title, &j.Description, &j.Salary, &j.Published, &j.Metadata)
+// ListParams — параметры выборки вакансий для API.
+type ListParams struct {
+	Stacks     []string // совпадение по skills[] или вхождение в title
+	Market     string
+	WorkFormat string
+	Level      string
+	SalaryMin  int
+	SalaryMax  int
+	SortBy     string // published_at | salary | rank
+	Page       int
+	PerPage    int
+}
+
+var sortColumns = map[string]string{
+	"published_at": "COALESCE(v.published_at, v.created_at) DESC",
+	"salary":       "COALESCE(v.salary_min, v.salary_max, 0) DESC",
+	"rank":         "v.rank DESC",
+}
+
+// List возвращает не-теневые вакансии по фильтрам с пагинацией и общее число совпадений.
+func (r *JobRepo) List(ctx context.Context, p ListParams) ([]Job, int, error) {
+	where := []string{"v.is_shadow = false"}
+	args := []any{}
+
+	add := func(cond string, val any) {
+		args = append(args, val)
+		where = append(where, fmt.Sprintf(cond, len(args)))
+	}
+
+	if p.Market != "" {
+		add("v.market = $%d", p.Market)
+	}
+	if p.WorkFormat != "" {
+		add("v.work_format = $%d", p.WorkFormat)
+	}
+	if p.Level != "" {
+		add("v.level = $%d", p.Level)
+	}
+	if p.SalaryMin > 0 {
+		add("v.salary_min >= $%d", p.SalaryMin)
+	}
+	if p.SalaryMax > 0 {
+		add("v.salary_min <= $%d", p.SalaryMax)
+	}
+	if len(p.Stacks) > 0 {
+		// каждый стек: есть в skills[] (без учёта регистра) либо встречается в заголовке
+		args = append(args, p.Stacks)
+		where = append(where, fmt.Sprintf(
+			`(EXISTS (SELECT 1 FROM unnest(v.skills) sk JOIN unnest($%d::text[]) q ON lower(sk) = lower(q))
+			  OR EXISTS (SELECT 1 FROM unnest($%d::text[]) q WHERE v.title ILIKE '%%' || q || '%%'))`,
+			len(args), len(args)))
+	}
+
+	whereSQL := strings.Join(where, " AND ")
+
+	var total int
+	countSQL := `SELECT COUNT(*) FROM vacancies v JOIN sources s ON s.id = v.source_id WHERE ` + whereSQL
+	if err := r.client.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	order := sortColumns[p.SortBy]
+	if order == "" {
+		order = sortColumns["published_at"]
+	}
+
+	perPage := p.PerPage
+	if perPage <= 0 {
+		perPage = 20
+	}
+	page := p.Page
+	if page <= 0 {
+		page = 1
+	}
+	offset := (page - 1) * perPage
+
+	args = append(args, perPage, offset)
+	listSQL := `SELECT ` + jobColumns + `
+		FROM vacancies v JOIN sources s ON s.id = v.source_id
+		WHERE ` + whereSQL + `
+		ORDER BY ` + order + `
+		LIMIT $` + strconv.Itoa(len(args)-1) + ` OFFSET $` + strconv.Itoa(len(args))
+
+	rows, err := r.client.Query(ctx, listSQL, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	jobs, err := scanJobs(rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	return jobs, total, nil
+}
+
+// GetByVacancyID возвращает не-теневую вакансию по её uuid (для детального API).
+func (r *JobRepo) GetByVacancyID(ctx context.Context, id string, includeShadow bool) (*Job, error) {
+	cond := "v.id = $1::uuid"
+	if !includeShadow {
+		cond += " AND v.is_shadow = false"
+	}
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v JOIN sources s ON s.id = v.source_id
+		WHERE `+cond, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	jobs, err := scanJobs(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(jobs) == 0 {
+		return nil, nil
+	}
+	return &jobs[0], nil
+}
+
+// MarkShadow проставляет признак теневой вакансии и причину по id.
+func (r *JobRepo) MarkShadow(ctx context.Context, id string, isShadow bool, reason string) error {
+	_, err := r.client.Exec(ctx, `
+		UPDATE vacancies SET is_shadow = $1, shadow_reason = $2 WHERE id = $3::uuid`,
+		isShadow, reason, id)
+	return err
+}
+
+// ListVisible возвращает не-теневые вакансии (для выдачи по умолчанию).
+func (r *JobRepo) ListVisible(ctx context.Context, limit int) ([]Job, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v
+		JOIN sources s ON s.id = v.source_id
+		WHERE v.is_shadow = false
+		ORDER BY COALESCE(v.published_at, v.created_at) DESC
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanJobs(rows)
+}
+
+// ListWithoutDetails возвращает вакансии источника без описания (для дозаполнения).
+func (r *JobRepo) ListWithoutDetails(ctx context.Context, source string, limit int) ([]Job, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v
+		JOIN sources s ON s.id = v.source_id
+		WHERE s.name = $1 AND v.description = ''
+		ORDER BY v.created_at DESC
+		LIMIT $2`, source, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanJobs(rows)
+}
+
+// ListWithoutDetailsAll возвращает вакансии без описания по всем источникам,
+// у которых есть настоящая http-ссылка (а не urn-заглушка) — кандидаты на backfill.
+func (r *JobRepo) ListWithoutDetailsAll(ctx context.Context, limit int) ([]Job, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := r.client.Query(ctx, `
+		SELECT `+jobColumns+`
+		FROM vacancies v
+		JOIN sources s ON s.id = v.source_id
+		WHERE v.description = '' AND v.url LIKE 'http%'
+		ORDER BY v.created_at DESC
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanJobs(rows)
+}
+
+func (r *JobRepo) ValidateKey(source, id string) error {
+	if source == "" || id == "" {
+		return fmt.Errorf("invalid key")
+	}
+	return nil
+}
+
+func scanJobs(rows pgx.Rows) ([]Job, error) {
+	var jobs []Job
+	for rows.Next() {
+		var j Job
+		err := rows.Scan(&j.ID, &j.Source, &j.SourceType, &j.Title, &j.Company, &j.Location, &j.URL, &j.Description,
+			&j.Requirements, &j.Skills,
+			&j.Salary, &j.SalaryMax, &j.Currency, &j.Market, &j.WorkFormat, &j.Level,
+			&j.Published, &j.Metadata,
+			&j.MatchScore, &j.Rank, &j.IsShadow, &j.ShadowReason)
 		if err != nil {
-			return nil, fmt.Errorf("scan error: %w", err)
+			return nil, fmt.Errorf("scan vacancy: %w", err)
 		}
 		jobs = append(jobs, j)
 	}
-	return jobs, scanner.Err()
+	return jobs, rows.Err()
 }
