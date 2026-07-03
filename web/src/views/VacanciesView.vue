@@ -3,8 +3,40 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { fetchVacancies, type Vacancy, type VacancyQuery } from '@/api/client'
 import VacancyCard from '@/components/VacancyCard.vue'
 
+// Имя нужно для <KeepAlive include="VacanciesView"> в App.vue.
+defineOptions({ name: 'VacanciesView' })
+
 const PER_PAGE = 12
 const POPULAR_STACKS = ['golang', 'python', 'java', 'javascript', 'typescript', 'go', 'rust', 'php']
+
+// Значения совпадают с классификатором бэкенда (service/classify.go).
+const SPECIALIZATIONS: Record<string, string> = {
+  development: 'Разработка',
+  qa: 'Тестирование (QA)',
+  devops: 'DevOps / SRE',
+  analytics: 'Аналитика',
+  data: 'Data / ML',
+  design: 'Дизайн',
+  modeling: 'Моделирование / 3D',
+  management: 'Менеджмент',
+  marketing: 'Маркетинг',
+  hr: 'HR / Рекрутинг',
+  support: 'Поддержка',
+}
+
+const INDUSTRIES: Record<string, string> = {
+  fintech: 'Финтех / банки',
+  crypto: 'Крипто / Web3',
+  gamedev: 'Геймдев',
+  ecommerce: 'E-commerce / ритейл',
+  edtech: 'EdTech / образование',
+  healthtech: 'HealthTech / медицина',
+  telecom: 'Телеком',
+  logistics: 'Логистика',
+  realestate: 'Недвижимость',
+  it_services: 'IT-услуги / аутсорс',
+  media: 'Медиа / реклама',
+}
 
 const vacancies = ref<Vacancy[]>([])
 const total = ref(0)
@@ -12,10 +44,15 @@ const loading = ref(false)
 const error = ref('')
 
 const filters = reactive({
+  q: '',
   stacks: [] as string[],
   market: 'cis',
   work_format: '',
   level: '',
+  specialization: '',
+  industry: '',
+  relocation: false,
+  salary_min: null as number | null,
   sort_by: 'published_at',
   page: 1,
 })
@@ -24,10 +61,32 @@ onMounted(load)
 
 // при изменении любого фильтра (кроме страницы) сбрасываем на первую страницу
 watch(
-  () => [filters.stacks.length, filters.market, filters.work_format, filters.level, filters.sort_by],
+  () => [
+    filters.stacks.length,
+    filters.market,
+    filters.work_format,
+    filters.level,
+    filters.specialization,
+    filters.industry,
+    filters.relocation,
+    filters.sort_by,
+  ],
   () => {
     filters.page = 1
     load()
+  },
+)
+
+// текстовый поиск и зарплата — с дебаунсом, чтобы не дёргать API на каждый символ
+let debounceTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => [filters.q, filters.salary_min],
+  () => {
+    clearTimeout(debounceTimer)
+    debounceTimer = setTimeout(() => {
+      filters.page = 1
+      load()
+    }, 400)
   },
 )
 
@@ -38,10 +97,15 @@ async function load() {
   error.value = ''
   try {
     const q: VacancyQuery = {
+      q: filters.q.trim() || undefined,
       stack: filters.stacks,
       market: filters.market,
       work_format: filters.work_format || undefined,
       level: filters.level || undefined,
+      specialization: filters.specialization || undefined,
+      industry: filters.industry || undefined,
+      relocation: filters.relocation || undefined,
+      salary_min: filters.salary_min || undefined,
       sort_by: filters.sort_by,
       page: filters.page,
       per_page: PER_PAGE,
@@ -49,8 +113,12 @@ async function load() {
     const res = await fetchVacancies(q)
     vacancies.value = res.data
     total.value = res.total
-  } catch {
-    error.value = 'Не удалось загрузить вакансии (бэкенд недоступен?)'
+  } catch (e: any) {
+    if (e?.response?.status === 429) {
+      error.value = 'Дневной лимит просмотров исчерпан (15/день на Free). Оформите Premium для безлимитного доступа.'
+    } else {
+      error.value = 'Не удалось загрузить вакансии (бэкенд недоступен?)'
+    }
     vacancies.value = []
     total.value = 0
   } finally {
@@ -67,12 +135,31 @@ function toggleStack(s: string) {
 function totalPages() {
   return Math.max(1, Math.ceil(total.value / PER_PAGE))
 }
+
+// «1 вакансия, 2 вакансии, 5 вакансий»
+function vacanciesLabel(n: number) {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return 'вакансия'
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'вакансии'
+  return 'вакансий'
+}
 </script>
 
 <template>
   <div class="grid gap-6 md:grid-cols-[220px_1fr]">
     <!-- Панель фильтров -->
     <aside class="space-y-5">
+      <div>
+        <label class="text-xs font-semibold uppercase text-gray-500 mb-2 block">Поиск</label>
+        <input
+          v-model="filters.q"
+          type="search"
+          placeholder="Название или компания…"
+          class="w-full rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"
+        />
+      </div>
+
       <div>
         <div class="text-xs font-semibold uppercase text-gray-500 mb-2">Рынок</div>
         <div class="inline-flex rounded-md border border-gray-300 dark:border-gray-700 overflow-hidden">
@@ -138,12 +225,57 @@ function totalPages() {
           <option value="lead">Lead</option>
         </select>
       </div>
+
+      <div>
+        <label class="text-xs font-semibold uppercase text-gray-500 mb-2 block">Специализация</label>
+        <select
+          v-model="filters.specialization"
+          class="w-full rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"
+        >
+          <option value="">Любая</option>
+          <option v-for="(label, key) in SPECIALIZATIONS" :key="key" :value="key">{{ label }}</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="text-xs font-semibold uppercase text-gray-500 mb-2 block">Индустрия</label>
+        <select
+          v-model="filters.industry"
+          class="w-full rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"
+        >
+          <option value="">Любая</option>
+          <option v-for="(label, key) in INDUSTRIES" :key="key" :value="key">{{ label }}</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="text-xs font-semibold uppercase text-gray-500 mb-2 block">Зарплата от</label>
+        <input
+          v-model.number="filters.salary_min"
+          type="number"
+          min="0"
+          step="10000"
+          placeholder="например, 150000"
+          class="w-full rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"
+        />
+      </div>
+
+      <label class="flex items-center gap-2 text-sm cursor-pointer">
+        <input v-model="filters.relocation" type="checkbox" class="rounded" />
+        Помощь с релокацией
+      </label>
     </aside>
 
     <!-- Список -->
     <section>
       <div class="flex items-center justify-between mb-4 gap-3">
-        <h1 class="text-2xl font-bold">Вакансии</h1>
+        <div>
+          <h1 class="text-2xl font-bold">Вакансии</h1>
+          <!-- Счётчик результатов под текущий фильтр -->
+          <p v-if="!loading && !error" class="text-sm text-gray-500 mt-0.5">
+            Найдено {{ total.toLocaleString('ru-RU') }} {{ vacanciesLabel(total) }}
+          </p>
+        </div>
         <select
           v-model="filters.sort_by"
           class="rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"

@@ -96,10 +96,19 @@ async function onAnalyze() {
 
     <article v-else-if="vacancy" class="space-y-4">
       <header>
-        <h1 class="text-2xl font-bold">{{ vacancy.title }}</h1>
+        <h1 class="text-2xl font-bold">
+          <!-- Рейтинг вакансии рядом с названием (rank считает shadow-checker) -->
+          <span
+            v-if="vacancy.rank > 0"
+            class="inline-flex items-center text-amber-500 mr-1"
+            :title="`Рейтинг вакансии: ${vacancy.rank}`"
+          >★{{ vacancy.rank }}</span>
+          {{ vacancy.title }}
+        </h1>
         <div class="text-gray-600 dark:text-gray-400 mt-1">
           {{ vacancy.company || 'Без компании' }}
           <span v-if="vacancy.location"> · {{ vacancy.location }}</span>
+          <span v-if="vacancy.relocation" class="ml-2 rounded-full bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300 px-2 py-0.5 text-xs">Релокация</span>
         </div>
         <div class="text-sm font-medium mt-1">{{ salaryLabel }}</div>
         <div class="text-xs text-gray-500 mt-1">

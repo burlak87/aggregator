@@ -15,6 +15,52 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+// Авто-обновление access-токена по refresh-токену: access живёт 15 мин, поэтому
+// на 401 пробуем один раз обновить токен и повторить исходный запрос. Иначе
+// после истечения токена (например, во время оплаты) все страницы падали бы с
+// «Не удалось загрузить …».
+async function refreshAccessToken(): Promise<string | null> {
+  const refresh = localStorage.getItem('refresh_token')
+  if (!refresh) return null
+  try {
+    const { data } = await axios.post<{ access_token: string }>('/api/auth/refresh', {
+      refresh_token: refresh,
+    })
+    localStorage.setItem('access_token', data.access_token)
+    return data.access_token
+  } catch {
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('refresh_token')
+    return null
+  }
+}
+
+let refreshPromise: Promise<string | null> | null = null
+
+api.interceptors.response.use(
+  (res) => res,
+  async (error) => {
+    const original = error.config as (typeof error.config & { _retry?: boolean }) | undefined
+    const status = error.response?.status
+    // Не пытаемся рефрешить сам auth-эндпоинт и повторяем лишь однажды.
+    if (status === 401 && original && !original._retry && !String(original.url).includes('/api/auth/')) {
+      original._retry = true
+      if (!refreshPromise) {
+        refreshPromise = refreshAccessToken().finally(() => {
+          refreshPromise = null
+        })
+      }
+      const token = await refreshPromise
+      if (token) {
+        original.headers = original.headers ?? {}
+        original.headers.Authorization = `Bearer ${token}`
+        return api(original)
+      }
+    }
+    return Promise.reject(error)
+  },
+)
+
 export interface Vacancy {
   id: string
   source: string
@@ -31,7 +77,12 @@ export interface Vacancy {
   market: string
   work_format: string
   level: string
+  specialization: string
+  industry: string
+  relocation: boolean
   published: string
+  rank: number
+  match_score: number
 }
 
 export interface VacancyListResponse {
@@ -42,10 +93,14 @@ export interface VacancyListResponse {
 }
 
 export interface VacancyQuery {
+  q?: string
   stack?: string[]
   market?: string
   work_format?: string
   level?: string
+  specialization?: string
+  industry?: string
+  relocation?: boolean
   salary_min?: number
   salary_max?: number
   sort_by?: string
@@ -55,10 +110,14 @@ export interface VacancyQuery {
 
 export async function fetchVacancies(q: VacancyQuery = {}): Promise<VacancyListResponse> {
   const params = new URLSearchParams()
+  if (q.q) params.set('q', q.q)
   q.stack?.forEach((s) => params.append('stack[]', s))
   if (q.market) params.set('market', q.market)
   if (q.work_format) params.set('work_format', q.work_format)
   if (q.level) params.set('level', q.level)
+  if (q.specialization) params.set('specialization', q.specialization)
+  if (q.industry) params.set('industry', q.industry)
+  if (q.relocation) params.set('relocation', 'true')
   if (q.salary_min) params.set('salary_min', String(q.salary_min))
   if (q.salary_max) params.set('salary_max', String(q.salary_max))
   if (q.sort_by) params.set('sort_by', q.sort_by)
@@ -277,13 +336,6 @@ export async function updateResumeSkills(skills: string[]): Promise<ResumeInfo> 
   return data
 }
 
-export interface PaymentSession {
-  payment_id: string
-  confirmation_url: string
-  status: string
-}
-
-export async function createPaymentSession(): Promise<PaymentSession> {
-  const { data } = await api.post<PaymentSession>('/api/payments/create-session')
-  return data
-}
+// Оплата Premium — через кнопки/виджет ЮMoney (Сборы) на странице профиля.
+// Привязка к аккаунту — по email плательщика (см. ProfileView), отдельного
+// API создания сессии нет.

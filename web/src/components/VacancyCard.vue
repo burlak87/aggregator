@@ -42,6 +42,12 @@ function fmt(n: number) {
         :to="`/vacancies/${vacancy.id}`"
         class="font-semibold text-base hover:underline"
       >
+        <!-- Рейтинг вакансии в заголовке (rank считает shadow-checker) -->
+        <span
+          v-if="vacancy.rank > 0"
+          class="inline-flex items-center gap-0.5 text-amber-500 mr-1"
+          :title="`Рейтинг вакансии: ${vacancy.rank}`"
+        >★{{ vacancy.rank }}</span>
         {{ vacancy.title }}
       </RouterLink>
       <span
