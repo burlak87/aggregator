@@ -22,6 +22,7 @@ function logout() {
           <RouterLink to="/" class="hover:underline">Вакансии</RouterLink>
           <RouterLink to="/tracker" class="hover:underline">Трекер</RouterLink>
           <RouterLink to="/analytics" class="hover:underline">Аналитика</RouterLink>
+          <RouterLink to="/cv-roast" class="hover:underline">CV-прожарка</RouterLink>
           <RouterLink to="/profile" class="hover:underline">Профиль</RouterLink>
         </div>
         <div class="ml-auto flex items-center gap-3">

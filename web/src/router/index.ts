@@ -29,6 +29,11 @@ const router = createRouter({
       component: () => import('@/views/ProfileView.vue'),
     },
     {
+      path: '/cv-roast',
+      name: 'cv-roast',
+      component: () => import('@/views/CvRoastView.vue'),
+    },
+    {
       path: '/login',
       name: 'login',
       component: () => import('@/views/LoginView.vue'),

@@ -150,6 +150,61 @@ func parseVacancyAnalysis(out string) VacancyAnalysis {
 	return a
 }
 
+// ResumeRoast — структурированная AI-«прожарка» резюме.
+type ResumeRoast struct {
+	Score           int      `json:"score"`            // 0..100 — общая оценка резюме
+	Verdict         string   `json:"verdict"`          // хлёсткий вердикт в 1–2 предложения
+	Strengths       []string `json:"strengths"`        // что уже хорошо
+	Problems        []string `json:"problems"`         // главные проблемы, по убыванию важности
+	ATSIssues       []string `json:"ats_issues"`       // что помешает ATS-парсерам
+	Recommendations []string `json:"recommendations"`  // конкретные шаги исправления
+	Raw             string   `json:"raw,omitempty"`    // сырой ответ, если JSON не распарсился
+}
+
+const roastResumeSystem = `Ты — жёсткий, но справедливый карьерный ревьюер резюме («прожарка»). Говоришь прямо, с лёгкой иронией, но всегда конструктивно и по делу — без оскорблений. Возвращаешь СТРОГО JSON-объект (без markdown, без пояснений) со схемой:
+{"score": число 0-100, "verdict": string, "strengths": [string], "problems": [string], "ats_issues": [string], "recommendations": [string]}
+Пиши на русском. score — честная оценка резюме целиком; problems сортируй по убыванию вреда; ats_issues — что сломает автоматические парсеры (таблицы, картинки, нестандартные заголовки); recommendations — конкретные действия, а не общие слова.`
+
+// RoastResume выполняет AI-«прожарку» текста резюме.
+func (f *AIFeatures) RoastResume(ctx context.Context, resumeText string, skills []string) (ResumeRoast, error) {
+	text := resumeText
+	if len([]rune(text)) > 6000 {
+		text = string([]rune(text)[:6000])
+	}
+	var b strings.Builder
+	b.WriteString("Разбери это резюме кандидата.\n\n")
+	if strings.TrimSpace(text) != "" {
+		b.WriteString("Текст резюме:\n" + text + "\n")
+	}
+	if len(skills) > 0 {
+		b.WriteString("\nНавыки, которые распознал наш парсер: " + strings.Join(skills, ", ") + "\n")
+	}
+
+	out, err := f.ai.Generate(ctx, roastResumeSystem, b.String())
+	if err != nil {
+		return ResumeRoast{}, err
+	}
+	return parseResumeRoast(out), nil
+}
+
+// parseResumeRoast извлекает JSON-объект из ответа LLM (best-effort);
+// при неудаче возвращает Raw — чистая функция, тестируется без сети.
+func parseResumeRoast(out string) ResumeRoast {
+	jsonStr := extractJSONObject(out)
+
+	var r ResumeRoast
+	if jsonStr == "" || json.Unmarshal([]byte(jsonStr), &r) != nil {
+		return ResumeRoast{Raw: strings.TrimSpace(out)}
+	}
+	if r.Score < 0 {
+		r.Score = 0
+	}
+	if r.Score > 100 {
+		r.Score = 100
+	}
+	return r
+}
+
 const extractSkillsSystem = `Ты извлекаешь технические навыки из текста вакансии. Верни СТРОГО JSON-массив строк с названиями навыков/технологий (например: ["Go","PostgreSQL","Docker"]). Без пояснений, без markdown. Максимум 15 навыков, без дубликатов.`
 
 // ExtractSkills извлекает список навыков из описания вакансии через LLM.

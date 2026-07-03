@@ -236,6 +236,22 @@ export async function analyzeVacancy(id: string): Promise<VacancyAnalysis> {
   return data
 }
 
+// AI-«прожарка» резюме (страница /cv-roast).
+export interface ResumeRoast {
+  score: number
+  verdict: string
+  strengths: string[]
+  problems: string[]
+  ats_issues: string[]
+  recommendations: string[]
+  raw?: string
+}
+
+export async function roastResume(): Promise<ResumeRoast> {
+  const { data } = await api.post<ResumeRoast>('/api/ai/resume/roast')
+  return data
+}
+
 export interface AuthTokens {
   access_token: string
   refresh_token: string

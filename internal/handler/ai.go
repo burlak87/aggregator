@@ -49,7 +49,72 @@ func (h *AIHandler) RegisterRoutes(r gin.IRouter) {
 	g.POST("/auto-reply", h.autoReply)
 	g.POST("/resume/adapt", h.adaptResume)
 	g.GET("/resume/adapted/:name", h.downloadAdapted)
+	g.POST("/resume/roast", h.roastResume)
 	g.POST("/vacancy/:id/analyze", h.analyzeVacancy)
+}
+
+// roastCacheTTL — как долго держим «прожарку» резюме в Redis (инвалидация — по
+// смене файла резюме, ключ содержит хэш содержимого).
+const roastCacheTTL = 24 * time.Hour
+
+// roastResume — AI-«прожарка» резюме: честный разбор сильных/слабых мест и
+// ATS-проблем. Отдельная страница фронтенда /cv-roast.
+func (h *AIHandler) roastResume(c *gin.Context) {
+	if !h.ai.Configured() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "ai is not configured"})
+		return
+	}
+
+	userID := c.GetString("user_id")
+	resume, err := h.resumes.GetPrimaryByUser(c.Request.Context(), userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load resume"})
+		return
+	}
+	if resume == nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "no resume uploaded"})
+		return
+	}
+
+	// Текст резюме извлекаем из сохранённого файла; если файла нет —
+	// прожариваем хотя бы по распознанным навыкам.
+	resumeText := ""
+	cacheSuffix := resumeFingerprint(resume)
+	if data, err := os.ReadFile(resume.FileURL); err == nil {
+		if text, err := service.ExtractResumeText(resume.FileURL, data); err == nil {
+			resumeText = text
+			sum := sha256.Sum256(data)
+			cacheSuffix = hex.EncodeToString(sum[:8])
+		}
+	}
+	if resumeText == "" && len(resume.ParsedSkills) == 0 {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "resume file is not readable"})
+		return
+	}
+
+	cacheKey := "ai:roast:" + userID + ":" + cacheSuffix
+	if h.rdb != nil {
+		if raw, err := h.rdb.Get(c.Request.Context(), cacheKey).Bytes(); err == nil {
+			var cached service.ResumeRoast
+			if json.Unmarshal(raw, &cached) == nil {
+				c.JSON(http.StatusOK, cached)
+				return
+			}
+		}
+	}
+
+	roast, err := h.ai.RoastResume(c.Request.Context(), resumeText, resume.ParsedSkills)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "ai generation failed"})
+		return
+	}
+
+	if h.rdb != nil {
+		if raw, err := json.Marshal(roast); err == nil {
+			_ = h.rdb.Set(c.Request.Context(), cacheKey, raw, roastCacheTTL).Err()
+		}
+	}
+	c.JSON(http.StatusOK, roast)
 }
 
 // analyzeCacheTTL — как долго держим AI-разбор вакансии в Redis.
