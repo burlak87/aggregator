@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -34,26 +35,48 @@ type Config struct {
 	// Интервал фонового парсинга
 	ParseInterval time.Duration
 
-	// Платежи (ЮKassa / ЮMoney)
-	YooKassa YooKassaConfig
+	// Платежи ЮMoney (Сборы)
+	YooMoney YooMoneyConfig
 
 	// post-MVP: Kafka, файловое хранилище сегментов, gRPC/SSE — удалены как
 	// артефакты предыдущего проекта (см. TASK-042). Cassandra заменена на
 	// PostgreSQL (TASK-041).
 }
 
-// YooKassaConfig — реквизиты магазина ЮKassa и параметры подписки.
-type YooKassaConfig struct {
-	ShopID        string
-	SecretKey     string
-	PremiumPrice  string // сумма за месяц Premium, например "499.00"
-	Currency      string // RUB
-	ReturnURL     string // куда вернуть пользователя после оплаты
-	PremiumPeriod time.Duration
+// YooMoneyConfig — приём платежей ЮMoney через «Сборы» (fundraise).
+// У сборов нет попер-юзер label, поэтому платёж привязывается к пользователю
+// по email плательщика, а тариф — по bill_id (billNumber сбора → месяцы).
+type YooMoneyConfig struct {
+	NotificationSecret string         // секрет для проверки подписи sign (HMAC-SHA256)
+	AdminToken         string         // токен для ручной привязки unmatched-платежей
+	Tiers              map[string]int // billNumber -> срок подписки в месяцах
 }
 
-func (c YooKassaConfig) Configured() bool {
-	return c.ShopID != "" && c.SecretKey != ""
+func (c YooMoneyConfig) Configured() bool {
+	return c.NotificationSecret != ""
+}
+
+// defaultYooMoneyTiers — текущие сборы (обновить при пересоздании сборов или
+// задать через YOOMONEY_TIERS="bill:months,...").
+// Цены сборов: 1IN883RJUF6=1499₽ (3 мес), 1IN87NPE0I5=2999₽ (6 мес) — сопоставление
+// billNumber->месяцы синхронизировано с кнопками в ProfileView.vue.
+const defaultYooMoneyTiers = "1IP3ERSHCPN.260702:1,1IN883RJUF6.260629:3,1IN87NPE0I5.260629:6,1IN8GGKFEHJ.260629:12"
+
+// parseTiers разбирает "bill:months,bill:months" в map[billNumber]months.
+func parseTiers(s string) map[string]int {
+	m := map[string]int{}
+	for _, part := range strings.Split(s, ",") {
+		kv := strings.SplitN(strings.TrimSpace(part), ":", 2)
+		if len(kv) != 2 {
+			continue
+		}
+		months, err := strconv.Atoi(strings.TrimSpace(kv[1]))
+		if err != nil || months <= 0 {
+			continue
+		}
+		m[strings.TrimSpace(kv[0])] = months
+	}
+	return m
 }
 
 type RedisConfig struct {
@@ -93,13 +116,10 @@ func Load() (*Config, error) {
 		GitHubClientSecret: getEnv("GITHUB_CLIENT_SECRET", ""),
 		OAuthRedirectBase:  getEnv("OAUTH_REDIRECT_BASE", "http://localhost:8081"),
 		FrontendURL:        getEnv("FRONTEND_URL", "http://localhost:5173"),
-		YooKassa: YooKassaConfig{
-			ShopID:        getEnv("YOOKASSA_SHOP_ID", ""),
-			SecretKey:     getEnv("YOOKASSA_SECRET_KEY", ""),
-			PremiumPrice:  getEnv("YOOKASSA_PREMIUM_PRICE", "499.00"),
-			Currency:      getEnv("YOOKASSA_CURRENCY", "RUB"),
-			ReturnURL:     getEnv("YOOKASSA_RETURN_URL", getEnv("FRONTEND_URL", "http://localhost:5173")+"/profile"),
-			PremiumPeriod: parseDuration(getEnv("YOOKASSA_PREMIUM_PERIOD", "720h"), 720*time.Hour),
+		YooMoney: YooMoneyConfig{
+			NotificationSecret: getEnv("YOOMONEY_NOTIFICATION_SECRET", ""),
+			AdminToken:         getEnv("YOOMONEY_ADMIN_TOKEN", ""),
+			Tiers:              parseTiers(getEnv("YOOMONEY_TIERS", defaultYooMoneyTiers)),
 		},
 	}
 

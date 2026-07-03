@@ -55,6 +55,11 @@ services:
       OAUTH_REDIRECT_BASE: ${OAUTH_REDIRECT_BASE:-http://localhost:8081}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       APP_URL: ${APP_URL:-http://localhost:8081}
+      # Платежи ЮMoney (Сборы): секрет для проверки подписи, токен ручной привязки,
+      # маппinг billNumber->месяцы (по умолчанию задан в config.go).
+      YOOMONEY_NOTIFICATION_SECRET: ${YOOMONEY_NOTIFICATION_SECRET:-}
+      YOOMONEY_ADMIN_TOKEN: ${YOOMONEY_ADMIN_TOKEN:-}
+      YOOMONEY_TIERS: ${YOOMONEY_TIERS:-}
       RESUME_STORAGE_PATH: /tmp/aggregator/resumes
       # Фоновые воркеры и обогащение (Этап 0–2)
       WORKER_INTERVAL: ${WORKER_INTERVAL:-1h}

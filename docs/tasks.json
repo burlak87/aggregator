@@ -823,8 +823,8 @@
         "Ожидаемый результат: после оплаты план обновляется до Premium"
       ],
       "dependencies": ["TASK-020"],
-      "status": "partial",
-      "partial_note": "Реализовано: POST /api/payments/create-session (реальный вызов ЮKassa /v3/payments), webhook payment.succeeded -> SetPlan(premium, expires=now+period), фронт ProfileView -> redirect на confirmation_url. НЕ ЗАКРЫТО: (1) критерий #4 'автопродление или уведомление об истечении' не реализован — нет ни renewal, ни нотификации об expires_at; (2) БЕЗОПАСНОСТЬ: POST /api/payments/webhook не верифицирует подлинность (нет IP-allowlist ЮKassa, нет повторного GET /v3/payments/{id}) — любой может прислать поддельный {event:payment.succeeded, metadata.user_id} и получить Premium бесплатно. Нужна проверка источника webhook до выдачи плана.",
+      "status": "done",
+      "done_note": "ЮMoney (Сборы), ЮKassa удалён. Все критерии закрыты: (1/2/3) оплата через кнопки/виджет ЮMoney -> webhook POST /api/payments/yoomoney/notification с проверкой подписи sign=HMAC-SHA256 (формула подтверждена на боевом уведомлении, подделка -> 403) -> SetPlan(premium); (4) уведомление об истечении реализовано — ExpiryNotifier рассылает письмо за EXPIRY_NOTICE_BEFORE (72h) до expires_at (миграция 000019 expiry_notified_at, сброс при продлении). Привязка к пользователю по email плательщика (у сборов нет попер-юзер label), тариф по bill_id, идемпотентность по operation_id, таблица payments (миграция 000018). Ручной фолбэк: unmatched + POST /api/payments/yoomoney/assign (X-Admin-Token). Автопродления нет — сбор разовый (условие критерия #4 'или уведомление' выполнено). ОПЕРАЦИОННОЕ: сборы в кабинете ЮMoney надо настроить собирать email плательщика, иначе всё уходит в unmatched.",
       "status_was": "done"
     },
     {

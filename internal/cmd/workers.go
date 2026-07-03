@@ -61,6 +61,7 @@ func RunWorkers(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, rdb
 	shadowWorker := service.NewShadowWorker(jobs)
 	digest := service.NewWeeklyDigest(users, jobs, queue, cfg.FrontendURL)
 	alerts := service.NewJobAlertService(users, repository.NewResumeRepo(pool), jobs, queue, rdb, cfg.FrontendURL, workerInt("ALERT_MATCH_THRESHOLD", 0))
+	expiry := service.NewExpiryNotifier(repository.NewSubscriptionRepo(pool), queue, cfg.FrontendURL, workerDuration("EXPIRY_NOTICE_BEFORE", 72*time.Hour))
 
 	maintInterval := workerDuration("WORKER_INTERVAL", time.Hour)
 	digestInterval := workerDuration("WEEKLY_DIGEST_INTERVAL", 7*24*time.Hour)
@@ -89,6 +90,12 @@ func RunWorkers(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, rdb
 				log.Printf("workers: job alerts: %v", err)
 			} else if n > 0 {
 				log.Printf("workers: job alerts sent %d", n)
+			}
+			// Уведомления о скором истечении Premium (критерий #4 TASK-037).
+			if n, err := expiry.Run(ctx); err != nil {
+				log.Printf("workers: expiry notice: %v", err)
+			} else if n > 0 {
+				log.Printf("workers: premium expiry notices sent %d", n)
 			}
 		}
 	}

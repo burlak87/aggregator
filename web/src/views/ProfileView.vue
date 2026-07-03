@@ -7,7 +7,6 @@ import {
   fetchResume,
   uploadResume,
   updateResumeSkills,
-  createPaymentSession,
   type UserProfile,
   type NotificationSettings,
   type ResumeInfo,
@@ -111,20 +110,25 @@ async function saveSkills() {
   }
 }
 
-const upgrading = ref(false)
-const upgradeError = ref('')
+// Оплата Premium через кнопки/виджет ЮMoney (Сборы). billNumber берётся из
+// кабинета ЮMoney. Сборы НЕ пробрасывают label (проверено), поэтому платёж
+// привязывается к аккаунту по email плательщика — при оплате важно указать
+// email своего аккаунта.
+const tiers = [
+  { bill: '1IN883RJUF6.260629', note: '3 месяца' },
+  { bill: '1IN87NPE0I5.260629', note: '6 месяцев' },
+]
+const widgetBill = '1IN8GGKFEHJ.260629' // 12 месяцев
 
-async function upgrade() {
-  upgrading.value = true
-  upgradeError.value = ''
-  try {
-    const session = await createPaymentSession()
-    window.location.href = session.confirmation_url // редирект на оплату ЮKassa
-  } catch (e: any) {
-    upgradeError.value =
-      e?.response?.status === 503 ? 'Оплата временно недоступна' : 'Не удалось начать оплату'
-    upgrading.value = false
-  }
+// 1 месяц — через Quickpay-форму ЮMoney: она собирает email (need-email) и
+// пробрасывает label в webhook, поэтому привязка к аккаунту автоматическая
+// (label="<user_id>:<месяцы>"). Сборы (3/6/12 мес) остаются iframe.
+const YOOMONEY_RECEIVER = '4100119559087429' // ← ЗАМЕНИТЕ на номер своего кошелька ЮMoney
+const MONTH1_PRICE = 5 // ← цена за 1 месяц, ₽
+const returnURL = window.location.origin + '/profile'
+
+function embedUrl(kind: 'button' | 'widget', bill: string): string {
+  return `https://yoomoney.ru/quickpay/fundraise/${kind}?billNumber=${bill}`
 }
 </script>
 
@@ -161,15 +165,66 @@ async function upgrade() {
           </span>
         </div>
         <div v-if="profile.plan !== 'premium'" class="mt-4">
-          <button
-            class="px-4 py-2 rounded bg-amber-500 text-white font-medium disabled:opacity-50"
-            :disabled="upgrading"
-            @click="upgrade"
-          >
-            {{ upgrading ? 'Переход к оплате…' : 'Перейти на Premium' }}
-          </button>
-          <p v-if="upgradeError" class="text-red-500 mt-2 text-sm">{{ upgradeError }}</p>
+          <p class="text-sm text-gray-500 mb-1">Оформить Premium — выберите срок:</p>
+          <p class="text-xs text-amber-600 dark:text-amber-400 mb-3">
+            ⚠️ При оплате укажите email
+            <span class="font-medium">{{ profile.email }}</span> — по нему Premium
+            активируется автоматически.
+          </p>
+          <div class="flex flex-wrap items-start gap-4">
+            <!-- 1 месяц — Quickpay-форма: спрашивает email, label=user_id:1 -->
+            <form
+              method="POST"
+              action="https://yoomoney.ru/quickpay/confirm"
+              class="text-center"
+            >
+              <input type="hidden" name="receiver" :value="YOOMONEY_RECEIVER" />
+              <input type="hidden" name="quickpay-form" value="shop" />
+              <input type="hidden" name="paymentType" value="AC" />
+              <input type="hidden" name="targets" value="Premium 1 месяц" />
+              <input type="hidden" name="sum" :value="MONTH1_PRICE" />
+              <input type="hidden" name="label" :value="`${profile.id}:1`" />
+              <input type="hidden" name="need-email" value="true" />
+              <input type="hidden" name="successURL" :value="returnURL" />
+              <button
+                type="submit"
+                class="h-[50px] w-[330px] rounded-md bg-[#8b3ffd] text-sm text-white"
+              >
+                Оплатить 1 месяц — {{ MONTH1_PRICE }} ₽
+              </button>
+            </form>
+            <!-- 3 и 6 месяцев — iframe-сборы -->
+            <div v-for="t in tiers" :key="t.bill" class="text-center">
+              <iframe
+                :src="embedUrl('button', t.bill)"
+                width="330"
+                height="50"
+                frameborder="0"
+                allowtransparency="true"
+                scrolling="no"
+              ></iframe>
+              <p class="text-xs text-gray-500 mt-1">{{ t.note }}</p>
+            </div>
+          </div>
         </div>
+      </div>
+
+      <!-- Premium на год — виджет отдельным блоком -->
+      <div
+        v-if="profile.plan !== 'premium'"
+        class="rounded-lg border border-gray-200 dark:border-gray-700 p-4 mb-6"
+      >
+        <h2 class="font-semibold mb-1">Premium на год</h2>
+        <p class="text-sm text-gray-500 mb-3">Максимальная выгода — подписка на 12 месяцев.</p>
+        <iframe
+          :src="embedUrl('widget', widgetBill)"
+          width="500"
+          height="480"
+          frameborder="0"
+          allowtransparency="true"
+          scrolling="no"
+          class="max-w-full"
+        ></iframe>
       </div>
 
       <!-- Резюме -->

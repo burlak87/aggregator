@@ -9,6 +9,7 @@ import (
 
 	"aggregator/internal/parser"
 	"aggregator/internal/repository"
+	"aggregator/internal/service"
 	"aggregator/pkg/config"
 	"aggregator/pkg/db"
 
@@ -168,7 +169,9 @@ func runDetailOne(ctx context.Context, jobRepo *repository.JobRepo, url string) 
 		return
 	}
 
-	if err := jobRepo.UpdateDetails(ctx, url, d.Description, d.Requirements, d.Skills); err != nil {
+	text := d.Description + " " + d.Requirements
+	if err := jobRepo.UpdateDetails(ctx, url, d.Description, d.Requirements, d.Skills,
+		service.ClassifyWorkFormat(text), service.ClassifyLevel(text)); err != nil {
 		log.Fatalf("update details: %v", err)
 	}
 	log.Printf("details updated: url=%s skills=%v description=%d chars", url, d.Skills, len(d.Description))
@@ -193,7 +196,9 @@ func runDetails(ctx context.Context, jobRepo *repository.JobRepo, sourceName str
 			log.Printf("skip %s: %v", j.URL, err)
 			continue
 		}
-		if err := jobRepo.UpdateDetails(ctx, j.URL, d.Description, d.Requirements, d.Skills); err != nil {
+		text := j.Title + " " + d.Description + " " + d.Requirements
+		if err := jobRepo.UpdateDetails(ctx, j.URL, d.Description, d.Requirements, d.Skills,
+			service.ClassifyWorkFormat(text), service.ClassifyLevel(text)); err != nil {
 			log.Printf("update %s: %v", j.URL, err)
 			continue
 		}

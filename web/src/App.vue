@@ -28,18 +28,24 @@ function logout() {
           <RouterLink v-if="!auth.isAuthenticated" to="/login" class="text-sm hover:underline">Войти</RouterLink>
           <button v-else class="text-sm hover:underline" @click="logout">Выйти</button>
           <button
-            class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm"
+            class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm leading-none"
             aria-label="Переключить тему"
             @click="theme.toggle()"
           >
-            {{ theme.theme === 'dark' ? '☀️ Светлая' : '🌙 Тёмная' }}
+            {{ theme.theme === 'dark' ? 'Светлая' : 'Тёмная' }}
           </button>
         </div>
       </nav>
     </header>
 
     <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
-      <RouterView />
+      <!-- VacanciesView держим живой: при возврате не перезапрашиваем список
+           (иначе каждое возвращение тратит дневной лимit просмотров Free). -->
+      <RouterView v-slot="{ Component }">
+        <KeepAlive include="VacanciesView">
+          <component :is="Component" />
+        </KeepAlive>
+      </RouterView>
     </main>
   </div>
 </template>

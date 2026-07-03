@@ -115,6 +115,7 @@ func (w *AggregatorWorker) RunOnce(ctx context.Context) (int, error) {
 		}
 		if len(jobs) > 0 {
 			w.enrichWithDetails(ctx, jobs, &detailBudget)
+			classifyJobs(jobs)
 			w.markShadow(jobs, s.Type)
 			if err := w.jobs.BatchInsert(ctx, jobs); err != nil {
 				log.Printf("aggregator: save source=%s err=%v", s.Name, err)
@@ -211,7 +212,9 @@ func (w *AggregatorWorker) BackfillDetails(ctx context.Context, limit int) (int,
 			}
 		}
 
-		if err := w.jobs.UpdateDetails(ctx, jobs[i].URL, d.Description, d.Requirements, d.Skills); err != nil {
+		text := jobs[i].Title + " " + d.Description + " " + d.Requirements
+		wf, lvl := ClassifyWorkFormat(text), ClassifyLevel(text)
+		if err := w.jobs.UpdateDetails(ctx, jobs[i].URL, d.Description, d.Requirements, d.Skills, wf, lvl); err != nil {
 			log.Printf("backfill: update url=%s err=%v", jobs[i].URL, err)
 			continue
 		}
