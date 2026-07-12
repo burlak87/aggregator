@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>http://localhost:5173/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>http://localhost:5173/vacancies</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/go-remote</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/python-cis</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/frontend-remote</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/devops-senior</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/analytics-cis</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/design-remote</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/moscow-it</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/spb-it</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/kazakhstan-it</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/belarus-it</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/remote-global</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/relocation</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/fintech-developers</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/gamedev-developers</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/hh-go</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/jobs/remoteok-developers</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+</urlset>

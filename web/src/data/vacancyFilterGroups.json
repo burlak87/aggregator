@@ -1,0 +1,72 @@
+[
+  {
+    "title": "Вакансии по стеку",
+    "links": [
+      { "label": "Go-разработчик", "to": "/vacancies?stack=golang&specialization=development" },
+      { "label": "Python-разработчик", "to": "/vacancies?stack=python&specialization=development" },
+      { "label": "Frontend TypeScript", "to": "/vacancies?stack=typescript&specialization=development" },
+      { "label": "Java-разработчик", "to": "/vacancies?stack=java&specialization=development" },
+      { "label": "Rust-разработчик", "to": "/vacancies?stack=rust&specialization=development" }
+    ]
+  },
+  {
+    "title": "Вакансии по уровню",
+    "links": [
+      { "label": "Junior разработчик", "to": "/vacancies?level=junior&specialization=development" },
+      { "label": "Middle Golang разработчик", "to": "/vacancies?stack=golang&level=middle&specialization=development" },
+      { "label": "Senior Python разработчик", "to": "/vacancies?stack=python&level=senior&specialization=development" },
+      { "label": "Lead DevOps", "to": "/vacancies?level=lead&specialization=devops" },
+      { "label": "Middle аналитик", "to": "/vacancies?level=middle&specialization=analytics" }
+    ]
+  },
+  {
+    "title": "Вакансии по формату",
+    "links": [
+      { "label": "Удалённая работа", "to": "/vacancies?work_format=remote" },
+      { "label": "Гибридные вакансии", "to": "/vacancies?work_format=hybrid" },
+      { "label": "Офисные вакансии", "to": "/vacancies?work_format=office" },
+      { "label": "Вакансии с релокацией", "to": "/vacancies?relocation=true" },
+      { "label": "Global remote", "to": "/vacancies?market=global&work_format=remote" }
+    ]
+  },
+  {
+    "title": "Вакансии по индустриям",
+    "links": [
+      { "label": "Финтех", "to": "/vacancies?industry=fintech" },
+      { "label": "Крипто / Web3", "to": "/vacancies?industry=crypto" },
+      { "label": "Геймдев", "to": "/vacancies?industry=gamedev" },
+      { "label": "E-commerce", "to": "/vacancies?industry=ecommerce" },
+      { "label": "EdTech", "to": "/vacancies?industry=edtech" }
+    ]
+  },
+  {
+    "title": "Вакансии по качеству",
+    "links": [
+      { "label": "Рейтинг от 80", "to": "/vacancies?rank_min=80&sort_by=rank" },
+      { "label": "Рейтинг от 70", "to": "/vacancies?rank_min=70&sort_by=rank" },
+      { "label": "Зарплата от 150 000 ₽", "to": "/vacancies?salary_min=150000&sort_by=salary" },
+      { "label": "Зарплата от 250 000 ₽", "to": "/vacancies?salary_min=250000&sort_by=salary" },
+      { "label": "Senior с релокацией", "to": "/vacancies?level=senior&relocation=true&sort_by=rank" }
+    ]
+  },
+  {
+    "title": "Вакансии по источникам",
+    "links": [
+      { "label": "hh.ru", "to": "/vacancies?source=hh.ru" },
+      { "label": "Habr Career", "to": "/vacancies?source=career.habr.com" },
+      { "label": "Getmatch", "to": "/vacancies?source=getmatch.ru" },
+      { "label": "Remote OK", "to": "/vacancies?source=remoteok.com&market=global" },
+      { "label": "We Work Remotely", "to": "/vacancies?source=weworkremotely.com&market=global" }
+    ]
+  },
+  {
+    "title": "Вакансии по компаниям",
+    "links": [
+      { "label": "Яндекс", "to": "/vacancies?company=Яндекс" },
+      { "label": "Сбер", "to": "/vacancies?company=Сбер" },
+      { "label": "Т-Банк", "to": "/vacancies?company=Т-Банк" },
+      { "label": "Ozon", "to": "/vacancies?company=Ozon" },
+      { "label": "VK", "to": "/vacancies?company=VK" }
+    ]
+  }
+]

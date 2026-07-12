@@ -22,7 +22,7 @@ func BuildICS(events []CalendarEvent) string {
 	var b strings.Builder
 	b.WriteString("BEGIN:VCALENDAR\r\n")
 	b.WriteString("VERSION:2.0\r\n")
-	b.WriteString("PRODID:-//JobAggregator//Tracker//RU\r\n")
+	b.WriteString("PRODID:-//OfferPilot//Tracker//RU\r\n")
 	b.WriteString("CALSCALE:GREGORIAN\r\n")
 	b.WriteString("METHOD:PUBLISH\r\n")
 

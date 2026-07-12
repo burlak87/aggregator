@@ -5,8 +5,10 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -43,6 +45,14 @@ type TelegramAuthData struct {
 	Hash      string `json:"hash"`
 }
 
+type TelegramMiniAppUser struct {
+	ID        int64  `json:"id"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Username  string `json:"username"`
+	PhotoURL  string `json:"photo_url"`
+}
+
 type TokenPair struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
@@ -58,7 +68,7 @@ func NewAuthService(users *repository.UserRepo, secret, botToken string) *AuthSe
 	return &AuthService{users: users, secret: []byte(secret), botToken: botToken}
 }
 
-func (s *AuthService) Register(ctx context.Context, email, password, name string) (*TokenPair, error) {
+func (s *AuthService) Register(ctx context.Context, email, password, name, referralCode string) (*TokenPair, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), BcryptCost)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
@@ -67,6 +77,9 @@ func (s *AuthService) Register(ctx context.Context, email, password, name string
 	id, err := s.users.Create(ctx, email, name, string(hash))
 	if err != nil {
 		return nil, err
+	}
+	if referrerID, err := s.users.GetIDByReferralCode(ctx, referralCode); err == nil && referrerID != "" {
+		_ = s.users.CreateReferral(ctx, referrerID, id, referralCode)
 	}
 
 	return s.issueTokens(id)
@@ -145,6 +158,36 @@ func (s *AuthService) LoginTelegram(ctx context.Context, data TelegramAuthData) 
 	return s.issueTokens(userID)
 }
 
+// LoginTelegramMiniApp проверяет initData из Telegram Mini App и создаёт или
+// связывает пользователя по telegram_id.
+func (s *AuthService) LoginTelegramMiniApp(ctx context.Context, initData string) (*TokenPair, error) {
+	if s.botToken == "" {
+		return nil, ErrTelegramNotEnabled
+	}
+	user, ok := VerifyTelegramMiniAppInitData(initData, s.botToken)
+	if !ok || user.ID == 0 {
+		return nil, ErrInvalidTelegram
+	}
+
+	existing, err := s.users.GetByTelegramID(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		return s.issueTokens(existing.ID)
+	}
+
+	name := strings.TrimSpace(user.FirstName + " " + user.LastName)
+	if name == "" {
+		name = user.Username
+	}
+	userID, err := s.users.CreateTelegramUser(ctx, user.ID, name, user.PhotoURL)
+	if err != nil {
+		return nil, err
+	}
+	return s.issueTokens(userID)
+}
+
 // VerifyTelegramAuth проверяет HMAC-SHA256 подпись данных Telegram Login Widget.
 // secret_key = SHA256(bot_token); data_check_string — отсортированные «key=value»
 // (кроме hash), соединённые \n.
@@ -182,6 +225,49 @@ func VerifyTelegramAuth(data TelegramAuthData, botToken string) bool {
 	expected := hex.EncodeToString(mac.Sum(nil))
 
 	return hmac.Equal([]byte(expected), []byte(data.Hash))
+}
+
+// VerifyTelegramMiniAppInitData проверяет initData из window.Telegram.WebApp.
+// secret_key = HMAC_SHA256("WebAppData", bot_token); data_check_string —
+// отсортированные поля query string без hash.
+func VerifyTelegramMiniAppInitData(initData, botToken string) (TelegramMiniAppUser, bool) {
+	values, err := url.ParseQuery(initData)
+	if err != nil {
+		return TelegramMiniAppUser{}, false
+	}
+	gotHash := values.Get("hash")
+	if gotHash == "" {
+		return TelegramMiniAppUser{}, false
+	}
+
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		if key != "hash" {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+
+	parts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		parts = append(parts, key+"="+values.Get(key))
+	}
+	dataCheckString := strings.Join(parts, "\n")
+
+	secret := hmac.New(sha256.New, []byte("WebAppData"))
+	secret.Write([]byte(botToken))
+	mac := hmac.New(sha256.New, secret.Sum(nil))
+	mac.Write([]byte(dataCheckString))
+	expected := hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(expected), []byte(gotHash)) {
+		return TelegramMiniAppUser{}, false
+	}
+
+	var user TelegramMiniAppUser
+	if err := json.Unmarshal([]byte(values.Get("user")), &user); err != nil {
+		return TelegramMiniAppUser{}, false
+	}
+	return user, true
 }
 
 // Refresh выпускает новый access token по действующему refresh token.

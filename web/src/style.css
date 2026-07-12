@@ -4,9 +4,40 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+  --app-border: #9ca3af;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --app-border: #4b5563;
 }
 
 body {
   @apply bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100;
+}
+
+.border {
+  border-color: var(--app-border);
+  border-width: 2px;
+}
+
+.border-t {
+  border-top-color: var(--app-border);
+  border-top-width: 2px;
+}
+
+.border-b {
+  border-bottom-color: var(--app-border);
+  border-bottom-width: 2px;
+}
+
+.border-l {
+  border-left-color: var(--app-border);
+  border-left-width: 2px;
+}
+
+.border-r {
+  border-right-color: var(--app-border);
+  border-right-width: 2px;
 }

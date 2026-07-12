@@ -67,6 +67,7 @@ const (
 	NotifWeeklyVacancies = "weekly_vacancies"
 	NotifStatusChange    = "status_change"
 	NotifFollowUp        = "follow_up"
+	NotifPremiumExpiry   = "premium_expiry"
 )
 
 type VacancyBrief struct {
@@ -91,6 +92,12 @@ var (
 	tmplFollowUp = template.Must(template.New("followup").Parse(`
 <h2>Напоминание о follow-up</h2>
 <p>Вы откликнулись на «{{.Title}}» ({{.Company}}) {{.DaysAgo}} дн. назад. Возможно, стоит написать работодателю.</p>`))
+
+	tmplExpiry = template.Must(template.New("expiry").Parse(`
+<h2>Ваша подписка Premium скоро истечёт</h2>
+<p>Premium-доступ заканчивается через {{.DaysLeft}} дн. Чтобы не потерять аналитику,
+AI-инструменты и расширенные лимиты, продлите подписку.</p>
+<p><a href="{{.AppURL}}/profile">Продлить Premium</a></p>`))
 )
 
 // RenderWeeklyVacancies формирует письмо со свежими вакансиями.
@@ -112,4 +119,11 @@ func RenderFollowUp(title, company string, daysAgo int) (subject, body string, e
 	var buf bytes.Buffer
 	err = tmplFollowUp.Execute(&buf, map[string]any{"Title": title, "Company": company, "DaysAgo": daysAgo})
 	return "Напоминание о follow-up", buf.String(), err
+}
+
+// RenderPremiumExpiry формирует письмо о скором истечении Premium.
+func RenderPremiumExpiry(daysLeft int, appURL string) (subject, body string, err error) {
+	var buf bytes.Buffer
+	err = tmplExpiry.Execute(&buf, map[string]any{"DaysLeft": daysLeft, "AppURL": appURL})
+	return "Ваша подписка Premium скоро истечёт", buf.String(), err
 }

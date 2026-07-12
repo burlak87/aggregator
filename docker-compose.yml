@@ -29,6 +29,24 @@ services:
       retries: 10
     restart: unless-stopped
 
+  migrate:
+    image: migrate/migrate:v4.19.1
+    container_name: aggregator-migrate
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      [
+        "-path",
+        "/migrations",
+        "-database",
+        "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-aggregator}?sslmode=disable",
+        "up"
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   app:
     build: .
     container_name: aggregator-app
@@ -55,6 +73,11 @@ services:
       OAUTH_REDIRECT_BASE: ${OAUTH_REDIRECT_BASE:-http://localhost:8081}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       APP_URL: ${APP_URL:-http://localhost:8081}
+      # Платежи ЮMoney (Сборы): секрет для проверки подписи, токен ручной привязки,
+      # маппinг billNumber->месяцы (по умолчанию задан в config.go).
+      YOOMONEY_NOTIFICATION_SECRET: ${YOOMONEY_NOTIFICATION_SECRET:-}
+      YOOMONEY_ADMIN_TOKEN: ${YOOMONEY_ADMIN_TOKEN:-}
+      YOOMONEY_TIERS: ${YOOMONEY_TIERS:-}
       RESUME_STORAGE_PATH: /tmp/aggregator/resumes
       # Фоновые воркеры и обогащение (Этап 0–2)
       WORKER_INTERVAL: ${WORKER_INTERVAL:-1h}
@@ -71,6 +94,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/ready | grep -q '\"status\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     restart: unless-stopped
 
 volumes:

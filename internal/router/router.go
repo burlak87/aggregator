@@ -35,6 +35,7 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+	handler.NewReadinessHandler(d.Pool, d.Redis, d.Config, d.JWTSecret).RegisterRoutes(engine)
 
 	authService := service.NewAuthService(repository.NewUserRepo(d.Pool), d.JWTSecret, d.BotToken)
 	handler.NewAuthHandler(authService).RegisterRoutes(engine)
@@ -46,19 +47,26 @@ func New(d Deps) *gin.Engine {
 	subRepo := repository.NewSubscriptionRepo(d.Pool)
 
 	jobRepo := repository.NewJobRepo(d.Pool)
+	sourceRepo := repository.NewSourceRepo(d.Pool)
 	handler.NewVacancyHandler(service.NewRestService(jobRepo)).RegisterRoutes(engine,
 		handler.OptionalAuth(authService),
 		handler.CheckDailyLimit(d.Redis, subRepo, handler.DailyViewLimit()),
 	)
+	handler.NewSourceHandler(sourceRepo).RegisterRoutes(engine)
 
 	appRepo := repository.NewApplicationRepo(d.Pool)
+	userRepo := repository.NewUserRepo(d.Pool)
 	var appNotifier *service.ApplicationNotifier
 	if d.Config != nil {
 		mailSender := service.NewSMTPSender(d.Config.SMTP)
 		mailQueue := service.NewMailQueue(d.Redis, mailSender)
-		appNotifier = service.NewApplicationNotifier(repository.NewUserRepo(d.Pool), appRepo, mailQueue, d.Config.FrontendURL)
+		appNotifier = service.NewApplicationNotifier(userRepo, appRepo, mailQueue, d.Config.FrontendURL)
 	}
-	handler.NewApplicationHandler(appRepo, authService, appNotifier).RegisterRoutes(engine)
+	calendarBaseURL := ""
+	if d.Config != nil {
+		calendarBaseURL = d.Config.OAuthRedirectBase
+	}
+	handler.NewApplicationHandler(appRepo, userRepo, authService, appNotifier, calendarBaseURL).RegisterRoutes(engine)
 
 	resumeRepo := repository.NewResumeRepo(d.Pool)
 	handler.NewResumeHandler(resumeRepo, authService, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
@@ -67,11 +75,21 @@ func New(d Deps) *gin.Engine {
 
 	handler.NewAnalyticsHandler(repository.NewAnalyticsRepo(d.Pool), d.Redis, authService, subRepo).RegisterRoutes(engine)
 
-	handler.NewUserHandler(repository.NewUserRepo(d.Pool), subRepo, authService).RegisterRoutes(engine)
+	handler.NewUserHandler(repository.NewUserRepo(d.Pool), subRepo, repository.NewSavedSearchRepo(d.Pool), repository.NewAchievementRepo(d.Pool), authService).RegisterRoutes(engine)
+
+	// Автоотклики (Premium): настройки, ручной запуск, автозаполнение анкеты.
+	autoApplyRepo := repository.NewAutoApplyRepo(d.Pool)
+	autoApplySvc := service.NewAutoApplyService(autoApplyRepo, subRepo)
+	handler.NewAutoApplyHandler(autoApplySvc, autoApplyRepo, jobRepo, repository.NewUserRepo(d.Pool), authService, subRepo).RegisterRoutes(engine)
 
 	if d.Config != nil {
-		paymentSvc := service.NewPaymentService(d.Config.YooKassa, subRepo)
-		handler.NewPaymentHandler(paymentSvc, authService).RegisterRoutes(engine)
+		paymentSvc := service.NewPaymentService(
+			d.Config.YooMoney,
+			repository.NewUserRepo(d.Pool),
+			subRepo,
+			repository.NewPaymentRepo(d.Pool),
+		)
+		handler.NewYooMoneyHandler(paymentSvc, d.Config.YooMoney.AdminToken).RegisterRoutes(engine)
 	}
 
 	if d.Config != nil {
@@ -81,7 +99,7 @@ func New(d Deps) *gin.Engine {
 			ProxyURL:     d.Config.ProxyURL,
 		})
 		aiFeatures := service.NewAIFeatures(aiClient)
-		handler.NewAIHandler(aiFeatures, jobRepo, resumeRepo, repository.NewApplicationRepo(d.Pool), authService, subRepo, d.Redis, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
+		handler.NewAIHandler(aiFeatures, jobRepo, resumeRepo, repository.NewResumeAdaptationRepo(d.Pool), repository.NewApplicationRepo(d.Pool), authService, subRepo, d.Redis, os.Getenv("RESUME_STORAGE_PATH")).RegisterRoutes(engine)
 		handler.NewInterviewHandler(repository.NewInterviewRepo(d.Pool), aiFeatures, authService, subRepo).RegisterRoutes(engine)
 	}
 

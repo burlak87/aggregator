@@ -132,6 +132,7 @@ func (h *ResumeHandler) upload(c *gin.Context) {
 	id, err := h.repo.Create(c.Request.Context(), models.ResumeRecord{
 		UserID:       userID,
 		FileURL:      fileURL,
+		ResumeText:   text,
 		ParsedSkills: skills,
 		IsPrimary:    true, // последнее загруженное резюме становится первичным
 	})

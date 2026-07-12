@@ -2,8 +2,7 @@
 import { onMounted, ref, useTemplateRef, nextTick } from 'vue'
 import { RouterLink } from 'vue-router'
 import Chart from 'chart.js/auto'
-import { jsPDF } from 'jspdf'
-import { fetchSalaries, fetchTrends, type SkillTrend } from '@/api/client'
+import { downloadAnalyticsExport, fetchSalaries, fetchTrends, type SkillTrend } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -11,6 +10,9 @@ const auth = useAuthStore()
 const STACKS = ['golang', 'python', 'java', 'javascript', 'typescript']
 const period = ref('30d')
 const market = ref('cis')
+const country = ref('')
+const level = ref('')
+const position = ref('')
 
 const loading = ref(false)
 const paywall = ref(false)
@@ -35,7 +37,17 @@ async function load() {
   error.value = ''
   paywall.value = false
   try {
-    const stats = await Promise.all(STACKS.map((s) => fetchSalaries(s, market.value)))
+    const stats = await Promise.all(
+      STACKS.map((s) =>
+        fetchSalaries({
+          stack: s,
+          market: market.value,
+          country: country.value,
+          level: level.value,
+          position: position.value,
+        }),
+      ),
+    )
     salaryByStack.value = STACKS.map((s, i) => ({ stack: s, avg: stats[i].avg_salary }))
     trends.value = await fetchTrends(period.value)
     await nextTick()
@@ -80,55 +92,47 @@ function renderCharts() {
 }
 
 function exportCSV() {
-  const rows = [['skill', 'count', 'trend'], ...trends.value.map((t) => [t.skill, String(t.count), t.trend])]
-  const csv = rows.map((r) => r.join(',')).join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-  triggerDownload(URL.createObjectURL(blob), 'analytics-trends.csv')
+  return downloadAnalyticsExport('csv', exportQuery())
 }
 
 function exportPDF() {
-  const doc = new jsPDF()
-  doc.setFontSize(16)
-  doc.text('Аналитика рынка труда', 14, 18)
-  doc.setFontSize(11)
-  let y = 30
-  doc.text('Средняя зарплата по стекам:', 14, y)
-  salaryByStack.value.forEach((s) => {
-    y += 7
-    doc.text(`${s.stack}: ${s.avg.toLocaleString('ru-RU')}`, 18, y)
-  })
-  y += 10
-  doc.text(`Тренды спроса (период ${period.value}):`, 14, y)
-  trends.value.slice(0, 10).forEach((t) => {
-    y += 7
-    doc.text(`${t.skill}: ${t.count} (${t.trend})`, 18, y)
-  })
-  doc.save('analytics.pdf')
+  return downloadAnalyticsExport('pdf', exportQuery())
 }
 
-function triggerDownload(url: string, filename: string) {
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
+function exportQuery() {
+  return {
+    stack: '',
+    market: market.value,
+    country: country.value,
+    level: level.value,
+    position: position.value,
+    period: period.value,
+  }
 }
 </script>
 
 <template>
-  <section>
-    <h1 class="text-2xl font-bold mb-4">Аналитика рынка труда</h1>
+  <section class="min-h-[calc(100vh-105px)]">
+    <div class="mb-6 border border-[#d8d0c1] bg-[#fbf7ed] p-6 dark:border-[#2a3a4a] dark:bg-[#172331]">
+      <p class="text-xs font-semibold uppercase tracking-wide text-[#2f8f62] dark:text-[#6ed39b]">Salary intelligence</p>
+      <h1 class="mt-2 text-3xl font-bold text-[#123b73] dark:text-[#7fb7e8]">Аналитика рынка труда</h1>
+      <p class="mt-3 max-w-2xl text-sm leading-6 text-gray-600 dark:text-gray-400">
+        Средние зарплаты по стекам, тренды спроса на навыки и экспорт для переговоров о вилке. Первый экран занят рабочим дашбордом, а футер остаётся ниже.
+      </p>
+    </div>
 
     <!-- Paywall для Free / неавторизованных -->
     <div
       v-if="paywall"
-      class="rounded-lg border border-gray-200 dark:border-gray-800 p-6 text-center"
+      class="grid min-h-[420px] place-items-center border border-gray-200 bg-white p-6 text-center dark:border-gray-800 dark:bg-gray-900"
     >
-      <p class="text-lg font-semibold mb-2">Аналитика доступна на Premium</p>
-      <p class="text-gray-500 mb-4">Зарплаты по стекам и тренды спроса — для подписчиков Premium.</p>
-      <RouterLink to="/profile" class="inline-block rounded-md bg-blue-600 px-4 py-2 text-white text-sm">
-        Перейти на Premium
-      </RouterLink>
+      <div>
+        <p class="text-lg font-semibold mb-2">Аналитика доступна на Premium</p>
+        <p class="mx-auto mb-4 max-w-md text-gray-500">Зарплаты по стекам и тренды спроса — для подписчиков Premium.</p>
+        <RouterLink to="/profile" class="inline-block rounded-md bg-[#123b73] px-4 py-2 text-white text-sm">
+          Перейти на Premium
+        </RouterLink>
+      </div>
     </div>
 
     <template v-else>
@@ -142,6 +146,27 @@ function triggerDownload(url: string, filename: string) {
           <option value="cis">СНГ</option>
           <option value="global">Глобальный</option>
         </select>
+        <input
+          v-model.trim="country"
+          type="search"
+          placeholder="Страна или город"
+          class="rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"
+          @change="load"
+        />
+        <select v-model="level" class="rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm" @change="load">
+          <option value="">Все уровни</option>
+          <option value="junior">Junior</option>
+          <option value="middle">Middle</option>
+          <option value="senior">Senior</option>
+          <option value="lead">Lead</option>
+        </select>
+        <input
+          v-model.trim="position"
+          type="search"
+          placeholder="Позиция"
+          class="rounded-md border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-sm"
+          @change="load"
+        />
         <div class="ml-auto flex gap-2">
           <button class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm" @click="exportCSV">Экспорт CSV</button>
           <button class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm" @click="exportPDF">Экспорт PDF</button>

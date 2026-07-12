@@ -2,9 +2,12 @@ package repository
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"aggregator/internal/models"
 	"aggregator/pkg/db"
@@ -26,8 +29,8 @@ func NewUserRepo(client db.ClientPostgres) *UserRepo {
 func (r *UserRepo) Create(ctx context.Context, email, name, passwordHash string) (string, error) {
 	var id string
 	err := r.client.QueryRow(ctx, `
-		INSERT INTO users (email, name, password_hash, auth_provider)
-		VALUES ($1, $2, $3, 'email')
+		INSERT INTO users (email, name, password_hash, auth_provider, referral_code)
+		VALUES ($1, $2, $3, 'email', lower(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)))
 		RETURNING id`, email, name, passwordHash).Scan(&id)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -61,6 +64,52 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*models.User, 
 	}
 	defer rows.Close()
 	return scanUser(rows)
+}
+
+func (r *UserRepo) GetIDByReferralCode(ctx context.Context, code string) (string, error) {
+	code = strings.ToLower(strings.TrimSpace(code))
+	if code == "" {
+		return "", nil
+	}
+	var id string
+	err := r.client.QueryRow(ctx, `SELECT id FROM users WHERE referral_code = $1`, code).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func (r *UserRepo) CreateReferral(ctx context.Context, referrerID, referredID, code string) error {
+	if referrerID == "" || referredID == "" || referrerID == referredID {
+		return nil
+	}
+	_, err := r.client.Exec(ctx, `
+		INSERT INTO referrals (referrer_id, referred_id, code)
+		VALUES ($1::uuid, $2::uuid, $3)
+		ON CONFLICT (referred_id) DO NOTHING`, referrerID, referredID, strings.ToLower(strings.TrimSpace(code)))
+	return err
+}
+
+type ReferralStats struct {
+	Code            string `json:"code"`
+	RegisteredCount int    `json:"registered_count"`
+	PremiumCount    int    `json:"premium_count"`
+}
+
+func (r *UserRepo) ReferralStats(ctx context.Context, userID string) (ReferralStats, error) {
+	var stats ReferralStats
+	err := r.client.QueryRow(ctx, `
+		SELECT u.referral_code,
+		       COUNT(ref.id)::int,
+		       COUNT(ref.id) FILTER (WHERE ref.status = 'premium')::int
+		FROM users u
+		LEFT JOIN referrals ref ON ref.referrer_id = u.id
+		WHERE u.id = $1::uuid
+		GROUP BY u.id, u.referral_code`, userID).Scan(&stats.Code, &stats.RegisteredCount, &stats.PremiumCount)
+	return stats, err
 }
 
 // UpsertOAuthUser создаёт пользователя по OAuth-профилю или связывает с
@@ -177,6 +226,67 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (*models.User, error)
 	}
 	defer rows.Close()
 	return scanUser(rows)
+}
+
+// EnsureCalendarFeedToken возвращает приватный токен iCalendar-фида пользователя,
+// создавая его при первом запросе. Такой URL можно подписать в Google Calendar.
+func (r *UserRepo) EnsureCalendarFeedToken(ctx context.Context, userID string) (string, error) {
+	token, err := newCalendarFeedToken()
+	if err != nil {
+		return "", err
+	}
+
+	var out string
+	err = r.client.QueryRow(ctx, `
+		UPDATE users
+		SET calendar_feed_token = COALESCE(calendar_feed_token, $2)
+		WHERE id = $1::uuid
+		RETURNING calendar_feed_token`, userID, token).Scan(&out)
+	if err != nil {
+		return "", fmt.Errorf("ensure calendar feed token: %w", err)
+	}
+	return out, nil
+}
+
+// ResetCalendarFeedToken перевыпускает приватный URL календаря.
+func (r *UserRepo) ResetCalendarFeedToken(ctx context.Context, userID string) (string, error) {
+	token, err := newCalendarFeedToken()
+	if err != nil {
+		return "", err
+	}
+
+	var out string
+	err = r.client.QueryRow(ctx, `
+		UPDATE users
+		SET calendar_feed_token = $2
+		WHERE id = $1::uuid
+		RETURNING calendar_feed_token`, userID, token).Scan(&out)
+	if err != nil {
+		return "", fmt.Errorf("reset calendar feed token: %w", err)
+	}
+	return out, nil
+}
+
+// GetUserIDByCalendarFeedToken находит владельца публичного .ics-фида.
+func (r *UserRepo) GetUserIDByCalendarFeedToken(ctx context.Context, token string) (string, error) {
+	var userID string
+	err := r.client.QueryRow(ctx, `
+		SELECT id FROM users WHERE calendar_feed_token = $1`, token).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("get calendar feed user: %w", err)
+	}
+	return userID, nil
+}
+
+func newCalendarFeedToken() (string, error) {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("generate calendar feed token: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b[:]), nil
 }
 
 func (r *UserRepo) GetByTelegramID(ctx context.Context, telegramID int64) (*models.User, error) {

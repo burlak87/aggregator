@@ -31,7 +31,15 @@ func resumeSummary(r *models.ResumeRecord) string {
 	if skills == "" {
 		skills = "не указаны"
 	}
-	return "Навыки кандидата: " + skills
+	var b strings.Builder
+	b.WriteString("Навыки кандидата: " + skills)
+	if text := strings.TrimSpace(r.ResumeText); text != "" {
+		if len([]rune(text)) > 5000 {
+			text = string([]rune(text)[:5000])
+		}
+		b.WriteString("\n\nТекст резюме:\n" + text)
+	}
+	return b.String()
 }
 
 func vacancySummary(j *repository.Job) string {
@@ -73,12 +81,21 @@ func (f *AIFeatures) CoverLetter(ctx context.Context, resume *models.ResumeRecor
 	return f.ai.Generate(ctx, system, user)
 }
 
-// AdaptResume адаптирует резюме под вакансию (текст под ключевые слова).
-func (f *AIFeatures) AdaptResume(ctx context.Context, resume *models.ResumeRecord, job *repository.Job) (string, error) {
-	system := "Ты — карьерный помощник. Адаптируешь резюме под конкретную вакансию, подчёркивая релевантные навыки и ключевые слова из вакансии. Возвращай только адаптированный текст резюме на русском."
+// AdaptResume адаптирует резюме под ATS/HH/конкретную вакансию.
+func (f *AIFeatures) AdaptResume(ctx context.Context, resume *models.ResumeRecord, job *repository.Job, target string) (string, error) {
+	targetHint := map[string]string{
+		"hh":      "оптимизируй под HH: понятные заголовки, ключевые навыки, стек в первых блоках, без таблиц и декоративной верстки",
+		"vacancy": "оптимизируй под конкретную вакансию: подними релевантный опыт, повтори важные ключевые слова естественно, убери нерелевантный шум",
+		"ats":     "оптимизируй под ATS: простая структура, стандартные секции, ключевые слова, измеримые достижения, без таблиц и картинок",
+	}[target]
+	if targetHint == "" {
+		targetHint = "оптимизируй под ATS: простая структура, стандартные секции, ключевые слова, измеримые достижения, без таблиц и картинок"
+	}
+
+	system := "Ты — карьерный редактор. Переписываешь резюме под вакансию и ATS/HH. Не выдумывай опыт, компании, даты, образование и цифры; если факта нет, формулируй нейтрально. Возвращай только готовый текст резюме на русском, со стандартными секциями."
 	user := fmt.Sprintf(
-		"Адаптируй резюме кандидата под эту вакансию, выделив релевантный опыт и ключевые слова.\n\n%s\n%s",
-		vacancySummary(job), resumeSummary(resume))
+		"Перепиши резюме кандидата. Режим: %s.\n\nВакансия:\n%s\n\nИсходные данные кандидата:\n%s\n\nСекции результата: Заголовок, Профиль, Ключевые навыки, Опыт, Проекты/достижения, Образование, ATS-примечания.",
+		targetHint, vacancySummary(job), resumeSummary(resume))
 
 	return f.ai.Generate(ctx, system, user)
 }
@@ -148,6 +165,61 @@ func parseVacancyAnalysis(out string) VacancyAnalysis {
 		a.FitScore = 100
 	}
 	return a
+}
+
+// ResumeRoast — структурированная AI-«прожарка» резюме.
+type ResumeRoast struct {
+	Score           int      `json:"score"`           // 0..100 — общая оценка резюме
+	Verdict         string   `json:"verdict"`         // хлёсткий вердикт в 1–2 предложения
+	Strengths       []string `json:"strengths"`       // что уже хорошо
+	Problems        []string `json:"problems"`        // главные проблемы, по убыванию важности
+	ATSIssues       []string `json:"ats_issues"`      // что помешает ATS-парсерам
+	Recommendations []string `json:"recommendations"` // конкретные шаги исправления
+	Raw             string   `json:"raw,omitempty"`   // сырой ответ, если JSON не распарсился
+}
+
+const roastResumeSystem = `Ты — жёсткий, но справедливый карьерный ревьюер резюме («прожарка»). Говоришь прямо, с лёгкой иронией, но всегда конструктивно и по делу — без оскорблений. Возвращаешь СТРОГО JSON-объект (без markdown, без пояснений) со схемой:
+{"score": число 0-100, "verdict": string, "strengths": [string], "problems": [string], "ats_issues": [string], "recommendations": [string]}
+Пиши на русском. score — честная оценка резюме целиком; problems сортируй по убыванию вреда; ats_issues — что сломает автоматические парсеры (таблицы, картинки, нестандартные заголовки); recommendations — конкретные действия, а не общие слова.`
+
+// RoastResume выполняет AI-«прожарку» текста резюме.
+func (f *AIFeatures) RoastResume(ctx context.Context, resumeText string, skills []string) (ResumeRoast, error) {
+	text := resumeText
+	if len([]rune(text)) > 6000 {
+		text = string([]rune(text)[:6000])
+	}
+	var b strings.Builder
+	b.WriteString("Разбери это резюме кандидата.\n\n")
+	if strings.TrimSpace(text) != "" {
+		b.WriteString("Текст резюме:\n" + text + "\n")
+	}
+	if len(skills) > 0 {
+		b.WriteString("\nНавыки, которые распознал наш парсер: " + strings.Join(skills, ", ") + "\n")
+	}
+
+	out, err := f.ai.Generate(ctx, roastResumeSystem, b.String())
+	if err != nil {
+		return ResumeRoast{}, err
+	}
+	return parseResumeRoast(out), nil
+}
+
+// parseResumeRoast извлекает JSON-объект из ответа LLM (best-effort);
+// при неудаче возвращает Raw — чистая функция, тестируется без сети.
+func parseResumeRoast(out string) ResumeRoast {
+	jsonStr := extractJSONObject(out)
+
+	var r ResumeRoast
+	if jsonStr == "" || json.Unmarshal([]byte(jsonStr), &r) != nil {
+		return ResumeRoast{Raw: strings.TrimSpace(out)}
+	}
+	if r.Score < 0 {
+		r.Score = 0
+	}
+	if r.Score > 100 {
+		r.Score = 100
+	}
+	return r
 }
 
 const extractSkillsSystem = `Ты извлекаешь технические навыки из текста вакансии. Верни СТРОГО JSON-массив строк с названиями навыков/технологий (например: ["Go","PostgreSQL","Docker"]). Без пояснений, без markdown. Максимум 15 навыков, без дубликатов.`

@@ -18,28 +18,31 @@ import (
 // Job — вакансия в хранилище. Source — имя источника (sources.name),
 // ID — uuid строки в таблице vacancies.
 type Job struct {
-	Source       string            `json:"source"`
-	SourceType   string            `json:"source_type"` // website | telegram
-	ID           string            `json:"id"`
-	Title        string            `json:"title"`
-	Company      string            `json:"company"`
-	Location     string            `json:"location"`
-	URL          string            `json:"url"`
-	Description  string            `json:"description"`
-	Requirements string            `json:"requirements"`
-	Skills       []string          `json:"skills"`
-	Salary       int               `json:"salary"` // salary_min
-	SalaryMax    int               `json:"salary_max"`
-	Currency     string            `json:"currency"`
-	Market       string            `json:"market"`
-	WorkFormat   string            `json:"work_format"`
-	Level        string            `json:"level"`
-	Published    time.Time         `json:"published"`
-	Metadata     map[string]string `json:"metadata"`
-	MatchScore   int               `json:"match_score"`
-	Rank         int               `json:"rank"`
-	IsShadow     bool              `json:"is_shadow"`
-	ShadowReason string            `json:"shadow_reason"`
+	Source         string            `json:"source"`
+	SourceType     string            `json:"source_type"` // website | telegram
+	ID             string            `json:"id"`
+	Title          string            `json:"title"`
+	Company        string            `json:"company"`
+	Location       string            `json:"location"`
+	URL            string            `json:"url"`
+	Description    string            `json:"description"`
+	Requirements   string            `json:"requirements"`
+	Skills         []string          `json:"skills"`
+	Salary         int               `json:"salary"` // salary_min
+	SalaryMax      int               `json:"salary_max"`
+	Currency       string            `json:"currency"`
+	Market         string            `json:"market"`
+	WorkFormat     string            `json:"work_format"`
+	Level          string            `json:"level"`
+	Specialization string            `json:"specialization"`
+	Industry       string            `json:"industry"`
+	Relocation     bool              `json:"relocation"`
+	Published      time.Time         `json:"published"`
+	Metadata       map[string]string `json:"metadata"`
+	MatchScore     int               `json:"match_score"`
+	Rank           int               `json:"rank"`
+	IsShadow       bool              `json:"is_shadow"`
+	ShadowReason   string            `json:"shadow_reason"`
 }
 
 type JobRepo struct {
@@ -54,6 +57,7 @@ const jobColumns = `v.id, s.name, s.type, v.title, v.company, v.location, v.url,
 	v.requirements, v.skills,
 	COALESCE(v.salary_min, 0), COALESCE(v.salary_max, 0), v.currency,
 	v.market, COALESCE(v.work_format, ''), COALESCE(v.level, ''),
+	COALESCE(v.specialization, ''), COALESCE(v.industry, ''), COALESCE(v.relocation, false),
 	COALESCE(v.published_at, v.created_at), v.metadata,
 	v.match_score, v.rank, v.is_shadow, v.shadow_reason`
 
@@ -77,11 +81,16 @@ func (r *JobRepo) ensureSource(ctx context.Context, name string) (string, error)
 
 const insertJobSQL = `
 	INSERT INTO vacancies (id, source_id, title, company, location, url, description, requirements, skills,
-	                       salary_min, salary_max, currency,
+	                       salary_min, salary_max, currency, market, work_format, level,
+	                       specialization, industry, relocation,
 	                       published_at, metadata, match_score, rank, is_shadow, shadow_reason, fingerprint)
 	VALUES (COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2, $3, $4, $5,
 	        COALESCE(NULLIF($6, ''), 'urn:aggregator:' || gen_random_uuid()::text),
-	        $7, $8, $9, NULLIF($10, 0), NULLIF($11, 0), $12, $13, $14, $15, $16, $17, $18, $19)
+	        $7, $8, $9, NULLIF($10, 0), NULLIF($11, 0), $12,
+	        COALESCE((SELECT market FROM sources WHERE id = $2), 'cis'),
+	        NULLIF($20, ''), NULLIF($21, ''),
+	        $22, $23, $24,
+	        $13, $14, $15, $16, $17, $18, $19)
 	ON CONFLICT DO NOTHING`
 
 // Fingerprint — стабильный отпечаток вакансии для дедупликации:
@@ -99,6 +108,9 @@ func (r *JobRepo) insertArgs(j Job, sourceID string) []any {
 	if j.Skills == nil {
 		j.Skills = []string{}
 	}
+	if j.Rank <= 0 {
+		j.Rank = CalculateVacancyRank(j)
+	}
 	var published *time.Time
 	if !j.Published.IsZero() {
 		published = &j.Published
@@ -108,6 +120,8 @@ func (r *JobRepo) insertArgs(j Job, sourceID string) []any {
 		j.Salary, j.SalaryMax, j.Currency,
 		published, j.Metadata, j.MatchScore, j.Rank, j.IsShadow, j.ShadowReason,
 		Fingerprint(j.URL, j.Title, j.Company),
+		j.WorkFormat, j.Level, // $20, $21
+		j.Specialization, j.Industry, j.Relocation, // $22, $23, $24
 	}
 }
 
@@ -219,28 +233,43 @@ func (r *JobRepo) ReadAll(ctx context.Context) ([]Job, error) {
 }
 
 // UpdateDetails дополняет вакансию данными детальной страницы.
-func (r *JobRepo) UpdateDetails(ctx context.Context, url, description, requirements string, skills []string) error {
+func (r *JobRepo) UpdateDetails(ctx context.Context, url, description, requirements string, skills []string, workFormat, level string) error {
 	if skills == nil {
 		skills = []string{}
 	}
 	_, err := r.client.Exec(ctx, `
 		UPDATE vacancies
-		SET description = $1, requirements = $2, skills = $3
-		WHERE url = $4`, description, requirements, skills, url)
+		SET description = $1, requirements = $2, skills = $3,
+		    work_format = CASE WHEN $5 <> '' THEN $5 ELSE work_format END,
+		    level = CASE WHEN $6 <> '' THEN $6 ELSE level END
+		WHERE url = $4`, description, requirements, skills, url, workFormat, level)
 	return err
 }
 
 // ListParams — параметры выборки вакансий для API.
 type ListParams struct {
-	Stacks     []string // совпадение по skills[] или вхождение в title
-	Market     string
-	WorkFormat string
-	Level      string
-	SalaryMin  int
-	SalaryMax  int
-	SortBy     string // published_at | salary | rank
-	Page       int
-	PerPage    int
+	Query          string   // текстовый поиск по названию вакансии и компании (ILIKE)
+	Company        string   // фильтр по компании (ILIKE)
+	Source         string   // фильтр по источнику парсера (sources.name)
+	Stacks         []string // совпадение по skills[] или вхождение в title
+	Market         string
+	WorkFormat     string
+	Level          string
+	Specialization string // development | qa | devops | design | analytics | ...
+	Industry       string // fintech | gamedev | ecommerce | ...
+	RelocationOnly bool   // только вакансии с помощью в релокации
+	SalaryMin      int
+	SalaryMax      int
+	RankMin        int
+	SortBy         string // published_at | salary | rank
+	Page           int
+	PerPage        int
+}
+
+// escapeLike экранирует спецсимволы шаблона LIKE в пользовательском запросе.
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
 }
 
 var sortColumns = map[string]string{
@@ -259,6 +288,22 @@ func (r *JobRepo) List(ctx context.Context, p ListParams) ([]Job, int, error) {
 		where = append(where, fmt.Sprintf(cond, len(args)))
 	}
 
+	if p.Query != "" {
+		// поиск по названию вакансии и компании; спецсимволы LIKE экранируем,
+		// чтобы «100%» в запросе не превращалось в маску
+		args = append(args, escapeLike(p.Query))
+		n := len(args)
+		where = append(where, fmt.Sprintf(
+			`(v.title ILIKE '%%' || $%d || '%%' OR v.company ILIKE '%%' || $%d || '%%')`, n, n))
+	}
+	if p.Company != "" {
+		args = append(args, escapeLike(p.Company))
+		n := len(args)
+		where = append(where, fmt.Sprintf(`v.company ILIKE '%%' || $%d || '%%'`, n))
+	}
+	if p.Source != "" {
+		add("s.name = $%d", p.Source)
+	}
 	if p.Market != "" {
 		add("v.market = $%d", p.Market)
 	}
@@ -268,11 +313,23 @@ func (r *JobRepo) List(ctx context.Context, p ListParams) ([]Job, int, error) {
 	if p.Level != "" {
 		add("v.level = $%d", p.Level)
 	}
+	if p.Specialization != "" {
+		add("v.specialization = $%d", p.Specialization)
+	}
+	if p.Industry != "" {
+		add("v.industry = $%d", p.Industry)
+	}
+	if p.RelocationOnly {
+		where = append(where, "v.relocation = true")
+	}
 	if p.SalaryMin > 0 {
 		add("v.salary_min >= $%d", p.SalaryMin)
 	}
 	if p.SalaryMax > 0 {
 		add("v.salary_min <= $%d", p.SalaryMax)
+	}
+	if p.RankMin > 0 {
+		add("v.rank >= $%d", p.RankMin)
 	}
 	if len(p.Stacks) > 0 {
 		// каждый стек: есть в skills[] (без учёта регистра) либо встречается в заголовке
@@ -434,6 +491,7 @@ func scanJobs(rows pgx.Rows) ([]Job, error) {
 		err := rows.Scan(&j.ID, &j.Source, &j.SourceType, &j.Title, &j.Company, &j.Location, &j.URL, &j.Description,
 			&j.Requirements, &j.Skills,
 			&j.Salary, &j.SalaryMax, &j.Currency, &j.Market, &j.WorkFormat, &j.Level,
+			&j.Specialization, &j.Industry, &j.Relocation,
 			&j.Published, &j.Metadata,
 			&j.MatchScore, &j.Rank, &j.IsShadow, &j.ShadowReason)
 		if err != nil {
@@ -442,4 +500,78 @@ func scanJobs(rows pgx.Rows) ([]Job, error) {
 		jobs = append(jobs, j)
 	}
 	return jobs, rows.Err()
+}
+
+// CalculateVacancyRank считает продуктовый рейтинг вакансии 0..100. Значение
+// сохраняется в vacancies.rank и дальше отдается API как данные из БД.
+func CalculateVacancyRank(j Job) int {
+	rank := 20
+
+	salary := j.Salary
+	if j.SalaryMax > salary {
+		salary = j.SalaryMax
+	}
+	switch {
+	case salary >= 300000:
+		rank += 25
+	case salary >= 200000:
+		rank += 20
+	case salary >= 100000:
+		rank += 15
+	case salary > 0:
+		rank += 10
+	}
+
+	if strings.TrimSpace(j.Company) != "" {
+		rank += 10
+	}
+
+	textLen := len(strings.TrimSpace(j.Description + " " + j.Requirements))
+	switch {
+	case textLen >= 1000:
+		rank += 20
+	case textLen >= 300:
+		rank += 10
+	}
+
+	switch {
+	case len(j.Skills) >= 5:
+		rank += 15
+	case len(j.Skills) > 0:
+		rank += 8
+	}
+
+	switch j.WorkFormat {
+	case "remote":
+		rank += 10
+	case "hybrid":
+		rank += 6
+	case "office":
+		rank += 3
+	}
+	if j.Relocation {
+		rank += 5
+	}
+
+	if !j.Published.IsZero() {
+		age := time.Since(j.Published)
+		switch {
+		case age <= 7*24*time.Hour:
+			rank += 10
+		case age <= 30*24*time.Hour:
+			rank += 5
+		}
+	}
+
+	if j.IsShadow {
+		rank -= 30
+	}
+
+	if rank < 0 {
+		return 0
+	}
+	if rank > 100 {
+		return 100
+	}
+	return rank
 }

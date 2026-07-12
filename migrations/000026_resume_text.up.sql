@@ -1,0 +1,6 @@
+BEGIN;
+
+ALTER TABLE resumes
+    ADD COLUMN IF NOT EXISTS resume_text text NOT NULL DEFAULT '';
+
+COMMIT;

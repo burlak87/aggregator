@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"aggregator/internal/repository"
 	"aggregator/internal/service"
@@ -43,15 +44,22 @@ func (h *VacancyHandler) list(c *gin.Context) {
 	}
 
 	params := repository.ListParams{
-		Stacks:     c.QueryArray("stack[]"),
-		Market:     c.DefaultQuery("market", "cis"),
-		WorkFormat: c.Query("work_format"),
-		Level:      c.Query("level"),
-		SalaryMin:  atoiDefault(c.Query("salary_min"), 0),
-		SalaryMax:  atoiDefault(c.Query("salary_max"), 0),
-		SortBy:     sortBy,
-		Page:       page,
-		PerPage:    perPage,
+		Query:          strings.TrimSpace(c.Query("q")),
+		Company:        strings.TrimSpace(c.Query("company")),
+		Source:         strings.TrimSpace(c.Query("source")),
+		Stacks:         c.QueryArray("stack[]"),
+		Market:         c.DefaultQuery("market", "cis"),
+		WorkFormat:     c.Query("work_format"),
+		Level:          c.Query("level"),
+		Specialization: c.Query("specialization"),
+		Industry:       c.Query("industry"),
+		RelocationOnly: c.Query("relocation") == "true" || c.Query("relocation") == "1",
+		SalaryMin:      atoiDefault(c.Query("salary_min"), 0),
+		SalaryMax:      atoiDefault(c.Query("salary_max"), 0),
+		RankMin:        atoiDefault(c.Query("rank_min"), 0),
+		SortBy:         sortBy,
+		Page:           page,
+		PerPage:        perPage,
 	}
 	// поддержка обоих вариантов имени параметра: stack[] и stack
 	if len(params.Stacks) == 0 {

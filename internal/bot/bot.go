@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strings"
 
@@ -18,12 +19,13 @@ type Bot struct {
 	api     *bot.Bot
 	jobs    *repository.JobRepo
 	users   *repository.UserRepo
+	saved   *repository.SavedSearchRepo
 	filters *filterStore
 }
 
 // New создаёт бота и регистрирует обработчики команд.
-func New(token string, jobs *repository.JobRepo, users *repository.UserRepo) (*Bot, error) {
-	b := &Bot{jobs: jobs, users: users, filters: newFilterStore()}
+func New(token string, jobs *repository.JobRepo, users *repository.UserRepo, saved *repository.SavedSearchRepo) (*Bot, error) {
+	b := &Bot{jobs: jobs, users: users, saved: saved, filters: newFilterStore()}
 
 	opts := []bot.Option{
 		bot.WithDefaultHandler(b.defaultHandler),
@@ -36,6 +38,9 @@ func New(token string, jobs *repository.JobRepo, users *repository.UserRepo) (*B
 
 	api.RegisterHandler(bot.HandlerTypeMessageText, "/start", bot.MatchTypePrefix, b.handleStart)
 	api.RegisterHandler(bot.HandlerTypeMessageText, "/search", bot.MatchTypePrefix, b.handleSearch)
+	api.RegisterHandler(bot.HandlerTypeMessageText, "/top", bot.MatchTypePrefix, b.handleTop)
+	api.RegisterHandler(bot.HandlerTypeMessageText, "/saved", bot.MatchTypePrefix, b.handleSaved)
+	api.RegisterHandler(bot.HandlerTypeMessageText, "/alerts", bot.MatchTypePrefix, b.handleSettings)
 	api.RegisterHandler(bot.HandlerTypeMessageText, "/filter", bot.MatchTypePrefix, b.handleFilter)
 	api.RegisterHandler(bot.HandlerTypeMessageText, "/settings", bot.MatchTypePrefix, b.handleSettings)
 
@@ -57,8 +62,10 @@ func (b *Bot) Start(ctx context.Context) {
 func (b *Bot) handleStart(ctx context.Context, _ *bot.Bot, update *models.Update) {
 	text := "👋 Привет! Я бот-агрегатор вакансий.\n\n" +
 		"• /search <стек> — поиск вакансий (например, /search golang)\n" +
+		"• /top — лучшие вакансии по рейтингу\n" +
+		"• /saved — сохранённые поиски и алерты\n" +
 		"• /filter — выбрать фильтры\n" +
-		"• /settings — настройки уведомлений\n\n" +
+		"• /alerts — настройки уведомлений\n\n" +
 		"Чтобы выдача стала персональной, привяжите Telegram к аккаунту на сайте (вход через Telegram)."
 	b.send(ctx, update.Message.Chat.ID, text, nil)
 }
@@ -97,6 +104,64 @@ func (b *Bot) handleSearch(ctx context.Context, _ *bot.Bot, update *models.Updat
 		text, markup := formatVacancyCard(j)
 		b.send(ctx, update.Message.Chat.ID, text, markup)
 	}
+}
+
+func (b *Bot) handleTop(ctx context.Context, _ *bot.Bot, update *models.Update) {
+	chatID := update.Message.Chat.ID
+	f := b.filters.get(chatID)
+	market := f.Market
+	if market == "" {
+		market = b.marketForUser(ctx, update)
+	}
+	jobs, _, err := b.jobs.List(ctx, repository.ListParams{
+		Market:     market,
+		WorkFormat: f.WorkFormat,
+		SortBy:     "rank",
+		Page:       1,
+		PerPage:    searchLimit,
+	})
+	if err != nil {
+		b.send(ctx, chatID, "Не удалось загрузить топ вакансий.", nil)
+		return
+	}
+	if len(jobs) == 0 {
+		b.send(ctx, chatID, "Пока нет вакансий для текущих фильтров.", nil)
+		return
+	}
+	for _, j := range jobs {
+		text, markup := formatVacancyCard(j)
+		b.send(ctx, chatID, text, markup)
+	}
+}
+
+func (b *Bot) handleSaved(ctx context.Context, _ *bot.Bot, update *models.Update) {
+	user := b.userByUpdate(ctx, update)
+	if user == nil {
+		b.send(ctx, update.Message.Chat.ID, "Привяжите аккаунт через вход по Telegram на сайте, чтобы видеть сохранённые поиски.", nil)
+		return
+	}
+	searches, err := b.saved.ListByUser(ctx, user.ID)
+	if err != nil {
+		b.send(ctx, update.Message.Chat.ID, "Не удалось загрузить сохранённые поиски.", nil)
+		return
+	}
+	if len(searches) == 0 {
+		b.send(ctx, update.Message.Chat.ID, "Сохранённых поисков пока нет. Создайте фильтр на странице вакансий и нажмите «Подписаться на фильтр».", nil)
+		return
+	}
+	var text strings.Builder
+	text.WriteString("*Сохранённые поиски*\n")
+	for i, s := range searches {
+		if i >= 10 {
+			break
+		}
+		tg := "Telegram выкл"
+		if s.Telegram {
+			tg = "Telegram вкл"
+		}
+		fmt.Fprintf(&text, "\n%d. %s\n%s · %s", i+1, escapeMD(s.Label), escapeMD(s.URL), tg)
+	}
+	b.send(ctx, update.Message.Chat.ID, text.String(), nil)
 }
 
 func (b *Bot) handleFilter(ctx context.Context, _ *bot.Bot, update *models.Update) {
@@ -209,7 +274,7 @@ func (b *Bot) defaultHandler(ctx context.Context, _ *bot.Bot, update *models.Upd
 	if update.Message == nil {
 		return
 	}
-	b.send(ctx, update.Message.Chat.ID, "Неизвестная команда. Доступно: /start, /search, /filter, /settings", nil)
+	b.send(ctx, update.Message.Chat.ID, "Неизвестная команда. Доступно: /start, /search, /top, /saved, /filter, /alerts", nil)
 }
 
 // marketForUser возвращает рынок для выдачи: персональный для привязанного

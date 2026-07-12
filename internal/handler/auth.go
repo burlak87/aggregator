@@ -28,12 +28,14 @@ func (h *AuthHandler) RegisterRoutes(r gin.IRouter) {
 	g.POST("/login", RateLimitPerIP(5, time.Minute), h.login)
 	g.POST("/refresh", h.refresh)
 	g.POST("/telegram", h.telegram)
+	g.POST("/telegram-miniapp", h.telegramMiniApp)
 }
 
 type registerRequest struct {
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=8"`
-	Name     string `json:"name" binding:"required"`
+	Email        string `json:"email" binding:"required,email"`
+	Password     string `json:"password" binding:"required,min=8"`
+	Name         string `json:"name" binding:"required"`
+	ReferralCode string `json:"referral_code"`
 }
 
 func (h *AuthHandler) register(c *gin.Context) {
@@ -43,7 +45,7 @@ func (h *AuthHandler) register(c *gin.Context) {
 		return
 	}
 
-	tokens, err := h.auth.Register(c.Request.Context(), strings.ToLower(req.Email), req.Password, req.Name)
+	tokens, err := h.auth.Register(c.Request.Context(), strings.ToLower(req.Email), req.Password, req.Name, req.ReferralCode)
 	if err != nil {
 		if errors.Is(err, repository.ErrEmailTaken) {
 			c.JSON(http.StatusConflict, gin.H{"error": "email already registered"})
@@ -101,6 +103,33 @@ func (h *AuthHandler) telegram(c *gin.Context) {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "telegram login not configured"})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "telegram login failed"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, tokens)
+}
+
+type telegramMiniAppRequest struct {
+	InitData string `json:"init_data" binding:"required"`
+}
+
+func (h *AuthHandler) telegramMiniApp(c *gin.Context) {
+	var req telegramMiniAppRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+		return
+	}
+
+	tokens, err := h.auth.LoginTelegramMiniApp(c.Request.Context(), req.InitData)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidTelegram):
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid telegram mini app data"})
+		case errors.Is(err, service.ErrTelegramNotEnabled):
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "telegram login not configured"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "telegram mini app login failed"})
 		}
 		return
 	}

@@ -22,8 +22,17 @@ type SalaryStats struct {
 	SampleCount int `json:"sample_count"`
 }
 
-// Salaries агрегирует зарплаты по стеку и рынку (только не-теневые с salary_min).
-func (r *AnalyticsRepo) Salaries(ctx context.Context, stack, market string) (SalaryStats, error) {
+// SalaryFilter задаёт срез рынка для зарплатной аналитики.
+type SalaryFilter struct {
+	Stack    string
+	Market   string
+	Country  string
+	Level    string
+	Position string
+}
+
+// Salaries агрегирует зарплаты по стеку, рынку, стране и позиции.
+func (r *AnalyticsRepo) Salaries(ctx context.Context, filter SalaryFilter) (SalaryStats, error) {
 	var s SalaryStats
 	err := r.client.QueryRow(ctx, `
 		SELECT COALESCE(AVG(salary_min), 0)::int,
@@ -34,8 +43,12 @@ func (r *AnalyticsRepo) Salaries(ctx context.Context, stack, market string) (Sal
 		WHERE v.is_shadow = false AND v.salary_min IS NOT NULL AND v.salary_min > 0
 		  AND ($1 = '' OR v.market = $1)
 		  AND ($2 = '' OR v.title ILIKE '%' || $2 || '%'
-		       OR EXISTS (SELECT 1 FROM unnest(v.skills) sk WHERE lower(sk) = lower($2)))`,
-		market, stack).Scan(&s.AvgSalary, &s.MinSalary, &s.MaxSalary, &s.SampleCount)
+		       OR EXISTS (SELECT 1 FROM unnest(v.skills) sk WHERE lower(sk) = lower($2)))
+		  AND ($3 = '' OR v.location ILIKE '%' || $3 || '%')
+		  AND ($4 = '' OR COALESCE(v.level, '') = $4)
+		  AND ($5 = '' OR v.title ILIKE '%' || $5 || '%'
+		       OR COALESCE(v.specialization, '') = $5)`,
+		filter.Market, filter.Stack, filter.Country, filter.Level, filter.Position).Scan(&s.AvgSalary, &s.MinSalary, &s.MaxSalary, &s.SampleCount)
 	return s, err
 }
 

@@ -19,7 +19,7 @@ func RunBot(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool) error {
 		return nil
 	}
 
-	b, err := bot.New(cfg.TelegramBotToken, repository.NewJobRepo(pool), repository.NewUserRepo(pool))
+	b, err := bot.New(cfg.TelegramBotToken, repository.NewJobRepo(pool), repository.NewUserRepo(pool), repository.NewSavedSearchRepo(pool))
 	if err != nil {
 		log.Printf("bot: init error: %v", err)
 		<-ctx.Done()

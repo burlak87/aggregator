@@ -29,6 +29,16 @@ func RunWorkers(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, rdb
 	sender := service.NewSMTPSender(cfg.SMTP)
 	queue := service.NewMailQueue(rdb, sender)
 	mailReady := rdb != nil && sender.Configured()
+	var telegramSender service.Sender
+	if cfg.TelegramBotToken != "" {
+		tg, err := service.NewTelegramSender(cfg.TelegramBotToken)
+		if err != nil {
+			log.Printf("workers: telegram sender disabled: %v", err)
+		} else {
+			telegramSender = tg
+		}
+	}
+	alertReady := rdb != nil && (mailReady || telegramSender != nil)
 
 	// 1) Воркер очереди писем.
 	if mailReady {
@@ -59,8 +69,20 @@ func RunWorkers(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, rdb
 	}
 
 	shadowWorker := service.NewShadowWorker(jobs)
+
+	// Автоотклики (Premium): создаём отклики по настройкам пользователей.
+	// Отключаемо через AUTO_APPLY_ENABLED=0; скорость — AUTO_APPLY_INTERVAL (>=12s по ТЗ).
+	var autoApply *service.AutoApplyService
+	if os.Getenv("AUTO_APPLY_ENABLED") != "0" {
+		autoApply = service.NewAutoApplyService(repository.NewAutoApplyRepo(pool), repository.NewSubscriptionRepo(pool))
+		if d := workerDuration("AUTO_APPLY_INTERVAL", 12*time.Second); d > 0 {
+			autoApply.ApplyInterval = d
+		}
+	}
+
 	digest := service.NewWeeklyDigest(users, jobs, queue, cfg.FrontendURL)
-	alerts := service.NewJobAlertService(users, repository.NewResumeRepo(pool), jobs, queue, rdb, cfg.FrontendURL, workerInt("ALERT_MATCH_THRESHOLD", 0))
+	alerts := service.NewJobAlertService(users, repository.NewResumeRepo(pool), jobs, repository.NewSavedSearchRepo(pool), queue, telegramSender, rdb, cfg.FrontendURL, workerInt("ALERT_MATCH_THRESHOLD", 0))
+	expiry := service.NewExpiryNotifier(repository.NewSubscriptionRepo(pool), queue, cfg.FrontendURL, workerDuration("EXPIRY_NOTICE_BEFORE", 72*time.Hour))
 
 	maintInterval := workerDuration("WORKER_INTERVAL", time.Hour)
 	digestInterval := workerDuration("WEEKLY_DIGEST_INTERVAL", 7*24*time.Hour)
@@ -83,12 +105,28 @@ func RunWorkers(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, rdb
 				log.Printf("workers: shadow rescan marked %d", n)
 			}
 		}
-		// Триггерные алерты о свежих подходящих вакансиях (нужны Redis + SMTP).
-		if mailReady {
+		// Автоотклики по настройкам пользователей (квота ≤200/день на пользователя).
+		if autoApply != nil {
+			if n, err := autoApply.RunAll(ctx); err != nil {
+				log.Printf("workers: auto-apply: %v", err)
+			} else if n > 0 {
+				log.Printf("workers: auto-apply created %d applications", n)
+			}
+		}
+		// Триггерные алерты о свежих подходящих вакансиях (нужны Redis + SMTP и/или Telegram).
+		if alertReady {
 			if n, err := alerts.RunOnce(ctx); err != nil {
 				log.Printf("workers: job alerts: %v", err)
 			} else if n > 0 {
 				log.Printf("workers: job alerts sent %d", n)
+			}
+		}
+		if mailReady {
+			// Уведомления о скором истечении Premium (критерий #4 TASK-037).
+			if n, err := expiry.Run(ctx); err != nil {
+				log.Printf("workers: expiry notice: %v", err)
+			} else if n > 0 {
+				log.Printf("workers: premium expiry notices sent %d", n)
 			}
 		}
 	}
