@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -22,12 +23,14 @@ const FreeActiveLimit = 5
 
 type ApplicationHandler struct {
 	repo     *repository.ApplicationRepo
+	users    *repository.UserRepo
 	auth     *service.AuthService
 	notifier *service.ApplicationNotifier // опционально: уведомления о смене статуса
+	baseURL  string
 }
 
-func NewApplicationHandler(repo *repository.ApplicationRepo, auth *service.AuthService, notifier *service.ApplicationNotifier) *ApplicationHandler {
-	return &ApplicationHandler{repo: repo, auth: auth, notifier: notifier}
+func NewApplicationHandler(repo *repository.ApplicationRepo, users *repository.UserRepo, auth *service.AuthService, notifier *service.ApplicationNotifier, baseURL string) *ApplicationHandler {
+	return &ApplicationHandler{repo: repo, users: users, auth: auth, notifier: notifier, baseURL: strings.TrimRight(baseURL, "/")}
 }
 
 func (h *ApplicationHandler) RegisterRoutes(r gin.IRouter) {
@@ -36,9 +39,13 @@ func (h *ApplicationHandler) RegisterRoutes(r gin.IRouter) {
 	g.GET("", h.list)
 	g.GET("/export", h.export)
 	g.GET("/calendar.ics", h.calendar)
+	g.GET("/calendar/feed", h.calendarFeed)
+	g.POST("/calendar/feed/reset", h.resetCalendarFeed)
 	g.PATCH("/:id", h.updateStatus)
 	g.PATCH("/:id/interview", h.setInterview)
 	g.DELETE("/:id", h.delete)
+
+	r.GET("/api/calendar/:token/interviews.ics", h.calendarByToken)
 }
 
 type setInterviewRequest struct {
@@ -80,12 +87,20 @@ func (h *ApplicationHandler) setInterview(c *gin.Context) {
 
 // calendar отдаёт .ics с собеседованиями пользователя (отклики с interview_at).
 func (h *ApplicationHandler) calendar(c *gin.Context) {
-	apps, err := h.repo.ListByUserWithVacancy(c.Request.Context(), c.GetString("user_id"))
+	body, err := h.calendarICS(c.Request.Context(), c.GetString("user_id"))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list applications"})
 		return
 	}
+	c.Header("Content-Disposition", `attachment; filename="interviews.ics"`)
+	c.Data(http.StatusOK, "text/calendar; charset=utf-8", []byte(body))
+}
 
+func (h *ApplicationHandler) calendarICS(ctx context.Context, userID string) (string, error) {
+	apps, err := h.repo.ListByUserWithVacancy(ctx, userID)
+	if err != nil {
+		return "", err
+	}
 	events := make([]service.CalendarEvent, 0)
 	for _, a := range apps {
 		if a.InterviewAt == nil {
@@ -103,13 +118,75 @@ func (h *ApplicationHandler) calendar(c *gin.Context) {
 			Start:       *a.InterviewAt,
 			DurationMin: 60,
 			Summary:     summary,
-			Description: "Отклик в трекере Job Aggregator",
+			Description: "Отклик в трекере OfferPilot",
 			URL:         a.VacancyURL,
 		})
 	}
+	return service.BuildICS(events), nil
+}
 
-	c.Header("Content-Disposition", `attachment; filename="interviews.ics"`)
-	c.Data(http.StatusOK, "text/calendar; charset=utf-8", []byte(service.BuildICS(events)))
+func (h *ApplicationHandler) calendarFeed(c *gin.Context) {
+	token, err := h.users.EnsureCalendarFeedToken(c.Request.Context(), c.GetString("user_id"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create calendar feed"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"url": h.calendarFeedURL(c.Request, token),
+	})
+}
+
+func (h *ApplicationHandler) resetCalendarFeed(c *gin.Context) {
+	token, err := h.users.ResetCalendarFeedToken(c.Request.Context(), c.GetString("user_id"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reset calendar feed"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"url": h.calendarFeedURL(c.Request, token),
+	})
+}
+
+func (h *ApplicationHandler) calendarByToken(c *gin.Context) {
+	token := strings.TrimSpace(c.Param("token"))
+	if token == "" {
+		c.JSON(http.StatusNotFound, gin.H{"error": "calendar not found"})
+		return
+	}
+
+	userID, err := h.users.GetUserIDByCalendarFeedToken(c.Request.Context(), token)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load calendar"})
+		return
+	}
+	if userID == "" {
+		c.JSON(http.StatusNotFound, gin.H{"error": "calendar not found"})
+		return
+	}
+
+	body, err := h.calendarICS(c.Request.Context(), userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to build calendar"})
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "text/calendar; charset=utf-8", []byte(body))
+}
+
+func (h *ApplicationHandler) calendarFeedURL(r *http.Request, token string) string {
+	path := "/api/calendar/" + url.PathEscape(token) + "/interviews.ics"
+	if h.baseURL != "" {
+		return h.baseURL + path
+	}
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	host := r.Host
+	if forwardedHost := r.Header.Get("X-Forwarded-Host"); forwardedHost != "" {
+		host = forwardedHost
+	}
+	return scheme + "://" + host + path
 }
 
 // export отдаёт трекер откликов пользователя в CSV.

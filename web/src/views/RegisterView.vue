@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter, RouterLink } from 'vue-router'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { register } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 
 const name = ref('')
@@ -33,7 +34,8 @@ async function onSubmit() {
   }
   loading.value = true
   try {
-    const tokens = await register(email.value, password.value, name.value)
+    const ref = typeof route.query.ref === 'string' ? route.query.ref : ''
+    const tokens = await register(email.value, password.value, name.value, ref)
     auth.setTokens(tokens.access_token, tokens.refresh_token)
     router.push('/')
   } catch (e: unknown) {

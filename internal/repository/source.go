@@ -127,6 +127,79 @@ func (r *SourceRepo) UpdateLastParsedAt(ctx context.Context, id string, parsedAt
 	return err
 }
 
+type SourceStatus struct {
+	ID               string     `json:"id"`
+	Name             string     `json:"name"`
+	URL              string     `json:"url"`
+	Type             string     `json:"type"`
+	Market           string     `json:"market"`
+	IsActive         bool       `json:"is_active"`
+	LastParsedAt     *time.Time `json:"last_parsed_at,omitempty"`
+	TotalVacancies   int        `json:"total_vacancies"`
+	VisibleVacancies int        `json:"visible_vacancies"`
+	LatestVacancyAt  *time.Time `json:"latest_vacancy_at,omitempty"`
+	ParserStatus     string     `json:"parser_status"`
+	StatusReason     string     `json:"status_reason"`
+}
+
+const sourceStaleAfter = 72 * time.Hour
+
+var sourceBlockedReasons = map[string]string{
+	"superjob.ru": "Источник отдаёт CAPTCHA/anti-bot для серверного парсинга",
+	"getmatch.ru": "Источник рендерит выдачу в SPA и требует JS-рендеринг или официальный доступ",
+}
+
+func (r *SourceRepo) Status(ctx context.Context, supported map[string]bool) ([]SourceStatus, error) {
+	rows, err := r.client.Query(ctx, `
+		SELECT s.id, s.name, s.url, s.type, s.market, s.is_active, s.last_parsed_at,
+		       COUNT(v.id)::int AS total_vacancies,
+		       COUNT(v.id) FILTER (WHERE v.is_shadow = false)::int AS visible_vacancies,
+		       MAX(COALESCE(v.published_at, v.created_at)) AS latest_vacancy_at
+		FROM sources s
+		LEFT JOIN vacancies v ON v.source_id = s.id
+		GROUP BY s.id
+		ORDER BY s.is_active DESC, visible_vacancies DESC, s.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []SourceStatus
+	for rows.Next() {
+		var s SourceStatus
+		if err := rows.Scan(&s.ID, &s.Name, &s.URL, &s.Type, &s.Market, &s.IsActive, &s.LastParsedAt,
+			&s.TotalVacancies, &s.VisibleVacancies, &s.LatestVacancyAt); err != nil {
+			return nil, fmt.Errorf("scan source status: %w", err)
+		}
+		blockedReason, blocked := sourceBlockedReasons[s.Name]
+		switch {
+		case !s.IsActive:
+			s.ParserStatus = "disabled"
+			s.StatusReason = "Источник выключен"
+		case !(supported[s.Name] || supported[s.Type]):
+			s.ParserStatus = "needs_setup"
+			s.StatusReason = "Для источника нет зарегистрированного парсера"
+		case blocked && s.VisibleVacancies == 0:
+			s.ParserStatus = "blocked"
+			s.StatusReason = blockedReason
+		case s.VisibleVacancies == 0:
+			s.ParserStatus = "no_data"
+			s.StatusReason = "Парсер подключён, но видимых вакансий пока нет"
+		case s.LastParsedAt == nil:
+			s.ParserStatus = "stale"
+			s.StatusReason = "Источник ещё не запускался"
+		case time.Since(*s.LastParsedAt) > sourceStaleAfter:
+			s.ParserStatus = "stale"
+			s.StatusReason = "Источник давно не обновлялся"
+		default:
+			s.ParserStatus = "parsed"
+			s.StatusReason = "Парсер работает и отдаёт вакансии"
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
 func scanSources(rows pgx.Rows) ([]models.Source, error) {
 	var sources []models.Source
 	for rows.Next() {

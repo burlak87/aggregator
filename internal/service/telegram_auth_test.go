@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"net/url"
 	"sort"
 	"strings"
 	"testing"
@@ -67,5 +68,55 @@ func TestVerifyTelegramAuthForged(t *testing.T) {
 	// другой bot token
 	if VerifyTelegramAuth(data, "another-token") {
 		t.Error("подпись с другим токеном не должна проходить")
+	}
+}
+
+func signTelegramMiniApp(values url.Values, botToken string) string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		if key != "hash" {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		parts = append(parts, key+"="+values.Get(key))
+	}
+
+	secret := hmac.New(sha256.New, []byte("WebAppData"))
+	secret.Write([]byte(botToken))
+	mac := hmac.New(sha256.New, secret.Sum(nil))
+	mac.Write([]byte(strings.Join(parts, "\n")))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func TestVerifyTelegramMiniAppInitDataValid(t *testing.T) {
+	const token = "123456:test-bot-token"
+	values := url.Values{}
+	values.Set("auth_date", "1700000000")
+	values.Set("query_id", "AAExample")
+	values.Set("user", `{"id":777,"first_name":"Ivan","username":"ivan"}`)
+	values.Set("hash", signTelegramMiniApp(values, token))
+
+	user, ok := VerifyTelegramMiniAppInitData(values.Encode(), token)
+	if !ok {
+		t.Fatal("валидный initData должен приниматься")
+	}
+	if user.ID != 777 || user.FirstName != "Ivan" || user.Username != "ivan" {
+		t.Fatalf("неверно распарсен пользователь: %+v", user)
+	}
+}
+
+func TestVerifyTelegramMiniAppInitDataForged(t *testing.T) {
+	const token = "123456:test-bot-token"
+	values := url.Values{}
+	values.Set("auth_date", "1700000000")
+	values.Set("user", `{"id":777,"first_name":"Ivan"}`)
+	values.Set("hash", signTelegramMiniApp(values, token))
+
+	values.Set("user", `{"id":777,"first_name":"Mallory"}`)
+	if _, ok := VerifyTelegramMiniAppInitData(values.Encode(), token); ok {
+		t.Fatal("подделанный initData не должен проходить проверку")
 	}
 }

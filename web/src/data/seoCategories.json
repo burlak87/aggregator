@@ -1,0 +1,254 @@
+[
+  {
+    "slug": "go-remote",
+    "group": "По специальностям",
+    "title": "Go-вакансии удалённо",
+    "description": "Подборка удалённых вакансий для Go-разработчиков с рейтингом, зарплатой и источником.",
+    "filters": ["Go", "Удалённо", "Серверная разработка"],
+    "cta": "Смотреть Go-вакансии",
+    "target_url": "/vacancies?stack=golang&work_format=remote&specialization=development&sort_by=rank"
+  },
+  {
+    "slug": "python-cis",
+    "group": "По специальностям",
+    "title": "Python-вакансии в СНГ",
+    "description": "Python-вакансии из СНГ-источников: hh.ru, Habr Career, Getmatch и нишевые площадки.",
+    "filters": ["Python", "СНГ", "Данные / серверная разработка"],
+    "cta": "Найти Python-вакансии",
+    "target_url": "/vacancies?stack=python&market=cis&sort_by=rank"
+  },
+  {
+    "slug": "frontend-remote",
+    "group": "По специальностям",
+    "title": "Фронтенд-вакансии удалённо",
+    "description": "Удалённые фронтенд-вакансии с фильтрами по компаниям, источникам, зарплате и рейтингу.",
+    "filters": ["Фронтенд", "Удалённо", "JavaScript"],
+    "cta": "Открыть фронтенд-подборку",
+    "target_url": "/vacancies?stack=typescript&work_format=remote&specialization=development&sort_by=rank"
+  },
+  {
+    "slug": "devops-senior",
+    "group": "По специальностям",
+    "title": "Старшие вакансии по инфраструктуре",
+    "description": "Вакансии по инфраструктуре и надёжности старшего уровня с сортировкой по рейтингу и зарплате.",
+    "filters": ["Инфраструктура", "Старший уровень", "Надёжность сервисов"],
+    "cta": "Смотреть вакансии по инфраструктуре",
+    "target_url": "/vacancies?level=senior&specialization=devops&sort_by=rank"
+  },
+  {
+    "slug": "analytics-cis",
+    "group": "По специальностям",
+    "title": "Вакансии аналитиков в СНГ",
+    "description": "Работа для аналитиков: продуктовая аналитика, BI, системный анализ и data-направления.",
+    "filters": ["Аналитика", "BI", "СНГ"],
+    "cta": "Найти вакансии аналитиков",
+    "target_url": "/vacancies?specialization=analytics&market=cis&sort_by=rank"
+  },
+  {
+    "slug": "design-remote",
+    "group": "По специальностям",
+    "title": "Удалённые вакансии дизайнеров",
+    "description": "UX/UI и продуктовый дизайн с фильтрами по индустриям, компаниям и источникам.",
+    "filters": ["Дизайн", "UX/UI", "Удалённо"],
+    "cta": "Смотреть вакансии дизайнеров",
+    "target_url": "/vacancies?specialization=design&work_format=remote&sort_by=rank"
+  },
+  {
+    "slug": "moscow-it",
+    "group": "По регионам",
+    "title": "IT-вакансии в Москве",
+    "description": "Вакансии московских IT-команд: офис, гибрид и удалённые форматы с зарплатной аналитикой.",
+    "filters": ["Москва", "IT", "Офис / гибрид"],
+    "cta": "Смотреть вакансии Москвы",
+    "target_url": "/vacancies?q=Москва&market=cis&sort_by=rank"
+  },
+  {
+    "slug": "spb-it",
+    "group": "По регионам",
+    "title": "IT-вакансии в Санкт-Петербурге",
+    "description": "Вакансии Санкт-Петербурга по разработке, аналитике, инфраструктуре и продуктовым ролям.",
+    "filters": ["Санкт-Петербург", "IT", "Гибрид"],
+    "cta": "Смотреть вакансии СПб",
+    "target_url": "/vacancies?q=Санкт-Петербург&market=cis&sort_by=rank"
+  },
+  {
+    "slug": "kazakhstan-it",
+    "group": "По регионам",
+    "title": "IT-вакансии в Казахстане",
+    "description": "Подборка IT-вакансий Казахстана из региональных источников и международных площадок.",
+    "filters": ["Казахстан", "СНГ", "Relocation"],
+    "cta": "Смотреть вакансии Казахстана",
+    "target_url": "/vacancies?q=Казахстан&market=cis&sort_by=rank"
+  },
+  {
+    "slug": "belarus-it",
+    "group": "По регионам",
+    "title": "IT-вакансии в Беларуси",
+    "description": "Вакансии Беларуси для разработчиков, аналитиков, тестировщиков и продуктовых специалистов.",
+    "filters": ["Беларусь", "СНГ", "Удалённо"],
+    "cta": "Смотреть вакансии Беларуси",
+    "target_url": "/vacancies?q=Беларусь&market=cis&sort_by=rank"
+  },
+  {
+    "slug": "remote-global",
+    "group": "По формату",
+    "title": "Глобальные удалённые вакансии",
+    "description": "Удалённые вакансии с международных источников: Remote OK, We Work Remotely, Jobspresso и другие.",
+    "filters": ["Глобальный рынок", "Удалённо", "USD"],
+    "cta": "Смотреть удалённые вакансии",
+    "target_url": "/vacancies?market=global&work_format=remote&sort_by=rank"
+  },
+  {
+    "slug": "relocation",
+    "group": "По формату",
+    "title": "Вакансии с релокацией",
+    "description": "Вакансии, где указана помощь с переездом, visa sponsorship или релокационный пакет.",
+    "filters": ["Релокация", "Виза", "Глобальный рынок"],
+    "cta": "Найти вакансии с релокацией",
+    "target_url": "/vacancies?relocation=true&sort_by=rank"
+  },
+  {
+    "slug": "fintech-developers",
+    "group": "По индустриям",
+    "title": "Вакансии разработчиков в финтехе",
+    "description": "Финтех, банки, платежи и инвестиционные продукты для серверных, фронтенд- и дата-команд.",
+    "filters": ["Финтех", "Серверная разработка", "Данные"],
+    "cta": "Смотреть финтех-вакансии",
+    "target_url": "/vacancies?industry=fintech&sort_by=rank"
+  },
+  {
+    "slug": "gamedev-developers",
+    "group": "По индустриям",
+    "title": "Вакансии разработчиков в gamedev",
+    "description": "Вакансии игровой разработки для инженеров, дизайнеров, 3D и продуктовых команд.",
+    "filters": ["Игровая разработка", "Unity", "3D"],
+    "cta": "Смотреть вакансии игровой разработки",
+    "target_url": "/vacancies?industry=gamedev&sort_by=rank"
+  },
+  {
+    "slug": "hh-go",
+    "group": "По источникам",
+    "title": "Go-вакансии с hh.ru",
+    "description": "Go-вакансии из hh.ru с рейтингом, зарплатой, компанией и фильтрами качества.",
+    "filters": ["hh.ru", "Go", "СНГ"],
+    "cta": "Смотреть hh.ru Go",
+    "target_url": "/vacancies?source=hh.ru&stack=golang&sort_by=rank"
+  },
+  {
+    "slug": "remoteok-developers",
+    "group": "По источникам",
+    "title": "Вакансии разработчиков с Remote OK",
+    "description": "Глобальные вакансии разработчиков с Remote OK, отсортированные по рейтингу и свежести.",
+    "filters": ["Remote OK", "Глобальный рынок", "Разработка"],
+    "cta": "Смотреть Remote OK",
+    "target_url": "/vacancies?source=remoteok.com&market=global&sort_by=rank"
+  },
+  {
+    "slug": "junior-developer",
+    "group": "По уровню",
+    "title": "Junior-вакансии разработчиков",
+    "description": "Подборка junior-вакансий для разработчиков с фильтрами по стеку, источнику и качеству описания.",
+    "filters": ["Junior", "Разработка", "Старт карьеры"],
+    "cta": "Смотреть junior-вакансии",
+    "target_url": "/vacancies?level=junior&specialization=development&sort_by=rank"
+  },
+  {
+    "slug": "middle-go",
+    "group": "По уровню",
+    "title": "Middle Go-вакансии",
+    "description": "Go-вакансии middle-уровня с зарплатой, рейтингом, источниками и AI-разбором перед откликом.",
+    "filters": ["Middle", "Go", "Backend"],
+    "cta": "Смотреть Middle Go",
+    "target_url": "/vacancies?stack=golang&level=middle&specialization=development&sort_by=rank"
+  },
+  {
+    "slug": "senior-python",
+    "group": "По уровню",
+    "title": "Senior Python-вакансии",
+    "description": "Senior Python-роли для backend, data и platform-команд с оценкой качества вакансии.",
+    "filters": ["Senior", "Python", "Backend / Data"],
+    "cta": "Смотреть Senior Python",
+    "target_url": "/vacancies?stack=python&level=senior&sort_by=rank"
+  },
+  {
+    "slug": "java-backend",
+    "group": "По специальностям",
+    "title": "Java backend-вакансии",
+    "description": "Java backend-вакансии из IT-источников с сортировкой по рейтингу, зарплате и свежести.",
+    "filters": ["Java", "Backend", "Enterprise"],
+    "cta": "Смотреть Java backend",
+    "target_url": "/vacancies?stack=java&specialization=development&sort_by=rank"
+  },
+  {
+    "slug": "qa-automation",
+    "group": "По специальностям",
+    "title": "Вакансии QA Automation",
+    "description": "Вакансии автоматизаторов тестирования с фильтрами по стеку, уровню, рынку и формату работы.",
+    "filters": ["QA", "Automation", "Testing"],
+    "cta": "Смотреть QA Automation",
+    "target_url": "/vacancies?specialization=qa&sort_by=rank"
+  },
+  {
+    "slug": "data-engineer",
+    "group": "По специальностям",
+    "title": "Вакансии Data Engineer",
+    "description": "Data Engineer-вакансии для ETL, DWH, streaming и backend data-команд с зарплатной аналитикой.",
+    "filters": ["Data Engineer", "ETL", "DWH"],
+    "cta": "Смотреть Data Engineer",
+    "target_url": "/vacancies?q=Data%20Engineer&sort_by=rank"
+  },
+  {
+    "slug": "high-salary-it",
+    "group": "По качеству",
+    "title": "IT-вакансии с высокой зарплатой",
+    "description": "Подборка вакансий с зарплатой от 250 000 ₽ и сортировкой по качеству описания.",
+    "filters": ["Зарплата от 250 000 ₽", "IT", "Рейтинг"],
+    "cta": "Смотреть высокие зарплаты",
+    "target_url": "/vacancies?salary_min=250000&sort_by=salary"
+  },
+  {
+    "slug": "ranked-it-jobs",
+    "group": "По качеству",
+    "title": "IT-вакансии с рейтингом от 80",
+    "description": "Вакансии с высоким внутренним рейтингом: понятное описание, стек, зарплата и проверяемый источник.",
+    "filters": ["Рейтинг 80+", "Качество", "Свежесть"],
+    "cta": "Смотреть вакансии 80+",
+    "target_url": "/vacancies?rank_min=80&sort_by=rank"
+  },
+  {
+    "slug": "hybrid-it",
+    "group": "По формату",
+    "title": "Гибридные IT-вакансии",
+    "description": "Гибридные вакансии для IT-специалистов с фильтрами по рынку, уровню и зарплате.",
+    "filters": ["Гибрид", "IT", "Офис + удалёнка"],
+    "cta": "Смотреть гибридные вакансии",
+    "target_url": "/vacancies?work_format=hybrid&sort_by=rank"
+  },
+  {
+    "slug": "crypto-web3",
+    "group": "По индустриям",
+    "title": "Вакансии в Crypto и Web3",
+    "description": "Crypto/Web3-вакансии для разработчиков, аналитиков и продуктовых специалистов.",
+    "filters": ["Crypto", "Web3", "Blockchain"],
+    "cta": "Смотреть Web3-вакансии",
+    "target_url": "/vacancies?industry=crypto&sort_by=rank"
+  },
+  {
+    "slug": "edtech-it",
+    "group": "По индустриям",
+    "title": "IT-вакансии в EdTech",
+    "description": "Вакансии образовательных продуктов для разработки, аналитики, дизайна и product management.",
+    "filters": ["EdTech", "Product", "IT"],
+    "cta": "Смотреть EdTech",
+    "target_url": "/vacancies?industry=edtech&sort_by=rank"
+  },
+  {
+    "slug": "habr-career-developers",
+    "group": "По источникам",
+    "title": "Вакансии разработчиков с Habr Career",
+    "description": "Вакансии с Habr Career с рейтингом, зарплатой, компанией и возможностью AI-разбора.",
+    "filters": ["Habr Career", "Разработка", "СНГ"],
+    "cta": "Смотреть Habr Career",
+    "target_url": "/vacancies?source=career.habr.com&specialization=development&sort_by=rank"
+  }
+]

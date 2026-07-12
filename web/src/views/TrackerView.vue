@@ -6,6 +6,8 @@ import {
   deleteApplication,
   downloadApplicationsCSV,
   downloadInterviewsICS,
+  fetchCalendarFeed,
+  resetCalendarFeed,
   setInterviewDate,
   type Application,
   type ApplicationStatus,
@@ -28,6 +30,8 @@ const freeLimit = ref(5)
 const loading = ref(false)
 const error = ref('')
 const dragId = ref<string | null>(null)
+const calendarFeedUrl = ref('')
+const calendarMessage = ref('')
 
 onMounted(load)
 
@@ -109,6 +113,31 @@ async function exportICS() {
   }
 }
 
+async function loadCalendarFeed() {
+  calendarMessage.value = ''
+  try {
+    const feed = await fetchCalendarFeed()
+    calendarFeedUrl.value = feed.url
+    await navigator.clipboard?.writeText(feed.url)
+    calendarMessage.value = 'Ссылка скопирована. В Google Calendar добавьте её через «Добавить календарь по URL».'
+  } catch {
+    error.value = 'Не удалось получить ссылку календаря'
+  }
+}
+
+async function resetFeed() {
+  if (!window.confirm('Сбросить ссылку календаря? Старый URL перестанет обновляться.')) return
+  calendarMessage.value = ''
+  try {
+    const feed = await resetCalendarFeed()
+    calendarFeedUrl.value = feed.url
+    await navigator.clipboard?.writeText(feed.url)
+    calendarMessage.value = 'Новая ссылка скопирована.'
+  } catch {
+    error.value = 'Не удалось сбросить ссылку календаря'
+  }
+}
+
 // toLocalInput: ISO → значение для <input type="datetime-local"> (локальное время).
 function toLocalInput(iso?: string): string {
   if (!iso) return ''
@@ -149,13 +178,38 @@ async function onInterviewChange(app: Application, val: string) {
         >
           Календарь .ics
         </button>
+        <button
+          class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-sm"
+          @click="loadCalendarFeed"
+        >
+          Google Calendar
+        </button>
       </div>
     </div>
 
     <p v-if="loading" class="text-gray-500">Загрузка…</p>
     <p v-else-if="error" class="text-amber-600 dark:text-amber-400">{{ error }}</p>
+    <div
+      v-if="calendarFeedUrl"
+      class="mb-4 rounded-md border border-gray-200 dark:border-gray-800 p-3 text-sm"
+    >
+      <div class="flex items-center gap-2">
+        <input
+          :value="calendarFeedUrl"
+          readonly
+          class="min-w-0 flex-1 rounded border border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1 text-xs"
+        />
+        <button
+          class="rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1 text-xs"
+          @click="resetFeed"
+        >
+          Сбросить
+        </button>
+      </div>
+      <p v-if="calendarMessage" class="mt-2 text-xs text-gray-500">{{ calendarMessage }}</p>
+    </div>
 
-    <div v-else class="grid gap-3 md:grid-cols-5">
+    <div v-if="!loading && !error" class="grid gap-3 md:grid-cols-5">
       <div
         v-for="col in columns"
         :key="col.status"

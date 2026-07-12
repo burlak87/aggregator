@@ -45,6 +45,8 @@ func (h *VacancyHandler) list(c *gin.Context) {
 
 	params := repository.ListParams{
 		Query:          strings.TrimSpace(c.Query("q")),
+		Company:        strings.TrimSpace(c.Query("company")),
+		Source:         strings.TrimSpace(c.Query("source")),
 		Stacks:         c.QueryArray("stack[]"),
 		Market:         c.DefaultQuery("market", "cis"),
 		WorkFormat:     c.Query("work_format"),
@@ -54,6 +56,7 @@ func (h *VacancyHandler) list(c *gin.Context) {
 		RelocationOnly: c.Query("relocation") == "true" || c.Query("relocation") == "1",
 		SalaryMin:      atoiDefault(c.Query("salary_min"), 0),
 		SalaryMax:      atoiDefault(c.Query("salary_max"), 0),
+		RankMin:        atoiDefault(c.Query("rank_min"), 0),
 		SortBy:         sortBy,
 		Page:           page,
 		PerPage:        perPage,

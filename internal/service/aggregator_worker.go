@@ -78,6 +78,10 @@ func (w *AggregatorWorker) RunScheduled(ctx context.Context, interval time.Durat
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
+	if _, err := w.RunOnce(ctx); err != nil {
+		log.Printf("aggregator: initial pass error: %v", err)
+	}
+
 	for {
 		select {
 		case <-ctx.Done():

@@ -18,31 +18,31 @@ import (
 // Job — вакансия в хранилище. Source — имя источника (sources.name),
 // ID — uuid строки в таблице vacancies.
 type Job struct {
-	Source       string            `json:"source"`
-	SourceType   string            `json:"source_type"` // website | telegram
-	ID           string            `json:"id"`
-	Title        string            `json:"title"`
-	Company      string            `json:"company"`
-	Location     string            `json:"location"`
-	URL          string            `json:"url"`
-	Description  string            `json:"description"`
-	Requirements string            `json:"requirements"`
-	Skills       []string          `json:"skills"`
-	Salary       int               `json:"salary"` // salary_min
-	SalaryMax    int               `json:"salary_max"`
-	Currency     string            `json:"currency"`
-	Market       string            `json:"market"`
-	WorkFormat   string            `json:"work_format"`
-	Level        string            `json:"level"`
-	Specialization string          `json:"specialization"`
-	Industry     string            `json:"industry"`
-	Relocation   bool              `json:"relocation"`
-	Published    time.Time         `json:"published"`
-	Metadata     map[string]string `json:"metadata"`
-	MatchScore   int               `json:"match_score"`
-	Rank         int               `json:"rank"`
-	IsShadow     bool              `json:"is_shadow"`
-	ShadowReason string            `json:"shadow_reason"`
+	Source         string            `json:"source"`
+	SourceType     string            `json:"source_type"` // website | telegram
+	ID             string            `json:"id"`
+	Title          string            `json:"title"`
+	Company        string            `json:"company"`
+	Location       string            `json:"location"`
+	URL            string            `json:"url"`
+	Description    string            `json:"description"`
+	Requirements   string            `json:"requirements"`
+	Skills         []string          `json:"skills"`
+	Salary         int               `json:"salary"` // salary_min
+	SalaryMax      int               `json:"salary_max"`
+	Currency       string            `json:"currency"`
+	Market         string            `json:"market"`
+	WorkFormat     string            `json:"work_format"`
+	Level          string            `json:"level"`
+	Specialization string            `json:"specialization"`
+	Industry       string            `json:"industry"`
+	Relocation     bool              `json:"relocation"`
+	Published      time.Time         `json:"published"`
+	Metadata       map[string]string `json:"metadata"`
+	MatchScore     int               `json:"match_score"`
+	Rank           int               `json:"rank"`
+	IsShadow       bool              `json:"is_shadow"`
+	ShadowReason   string            `json:"shadow_reason"`
 }
 
 type JobRepo struct {
@@ -107,6 +107,9 @@ func (r *JobRepo) insertArgs(j Job, sourceID string) []any {
 	}
 	if j.Skills == nil {
 		j.Skills = []string{}
+	}
+	if j.Rank <= 0 {
+		j.Rank = CalculateVacancyRank(j)
 	}
 	var published *time.Time
 	if !j.Published.IsZero() {
@@ -246,6 +249,8 @@ func (r *JobRepo) UpdateDetails(ctx context.Context, url, description, requireme
 // ListParams — параметры выборки вакансий для API.
 type ListParams struct {
 	Query          string   // текстовый поиск по названию вакансии и компании (ILIKE)
+	Company        string   // фильтр по компании (ILIKE)
+	Source         string   // фильтр по источнику парсера (sources.name)
 	Stacks         []string // совпадение по skills[] или вхождение в title
 	Market         string
 	WorkFormat     string
@@ -255,6 +260,7 @@ type ListParams struct {
 	RelocationOnly bool   // только вакансии с помощью в релокации
 	SalaryMin      int
 	SalaryMax      int
+	RankMin        int
 	SortBy         string // published_at | salary | rank
 	Page           int
 	PerPage        int
@@ -290,6 +296,14 @@ func (r *JobRepo) List(ctx context.Context, p ListParams) ([]Job, int, error) {
 		where = append(where, fmt.Sprintf(
 			`(v.title ILIKE '%%' || $%d || '%%' OR v.company ILIKE '%%' || $%d || '%%')`, n, n))
 	}
+	if p.Company != "" {
+		args = append(args, escapeLike(p.Company))
+		n := len(args)
+		where = append(where, fmt.Sprintf(`v.company ILIKE '%%' || $%d || '%%'`, n))
+	}
+	if p.Source != "" {
+		add("s.name = $%d", p.Source)
+	}
 	if p.Market != "" {
 		add("v.market = $%d", p.Market)
 	}
@@ -313,6 +327,9 @@ func (r *JobRepo) List(ctx context.Context, p ListParams) ([]Job, int, error) {
 	}
 	if p.SalaryMax > 0 {
 		add("v.salary_min <= $%d", p.SalaryMax)
+	}
+	if p.RankMin > 0 {
+		add("v.rank >= $%d", p.RankMin)
 	}
 	if len(p.Stacks) > 0 {
 		// каждый стек: есть в skills[] (без учёта регистра) либо встречается в заголовке
@@ -483,4 +500,78 @@ func scanJobs(rows pgx.Rows) ([]Job, error) {
 		jobs = append(jobs, j)
 	}
 	return jobs, rows.Err()
+}
+
+// CalculateVacancyRank считает продуктовый рейтинг вакансии 0..100. Значение
+// сохраняется в vacancies.rank и дальше отдается API как данные из БД.
+func CalculateVacancyRank(j Job) int {
+	rank := 20
+
+	salary := j.Salary
+	if j.SalaryMax > salary {
+		salary = j.SalaryMax
+	}
+	switch {
+	case salary >= 300000:
+		rank += 25
+	case salary >= 200000:
+		rank += 20
+	case salary >= 100000:
+		rank += 15
+	case salary > 0:
+		rank += 10
+	}
+
+	if strings.TrimSpace(j.Company) != "" {
+		rank += 10
+	}
+
+	textLen := len(strings.TrimSpace(j.Description + " " + j.Requirements))
+	switch {
+	case textLen >= 1000:
+		rank += 20
+	case textLen >= 300:
+		rank += 10
+	}
+
+	switch {
+	case len(j.Skills) >= 5:
+		rank += 15
+	case len(j.Skills) > 0:
+		rank += 8
+	}
+
+	switch j.WorkFormat {
+	case "remote":
+		rank += 10
+	case "hybrid":
+		rank += 6
+	case "office":
+		rank += 3
+	}
+	if j.Relocation {
+		rank += 5
+	}
+
+	if !j.Published.IsZero() {
+		age := time.Since(j.Published)
+		switch {
+		case age <= 7*24*time.Hour:
+			rank += 10
+		case age <= 30*24*time.Hour:
+			rank += 5
+		}
+	}
+
+	if j.IsShadow {
+		rank -= 30
+	}
+
+	if rank < 0 {
+		return 0
+	}
+	if rank > 100 {
+		return 100
+	}
+	return rank
 }

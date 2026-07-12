@@ -14,8 +14,7 @@ export const useThemeStore = defineStore('theme', () => {
 
   function init() {
     const saved = localStorage.getItem('theme') as Theme | null
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-    apply(saved ?? (prefersDark ? 'dark' : 'light'))
+    apply(saved ?? 'light')
   }
 
   function toggle() {

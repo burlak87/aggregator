@@ -46,9 +46,16 @@ func (h *AnalyticsHandler) export(c *gin.Context) {
 
 	stack := c.Query("stack")
 	market := c.DefaultQuery("market", "cis")
+	filter := repository.SalaryFilter{
+		Stack:    stack,
+		Market:   market,
+		Country:  c.Query("country"),
+		Level:    c.Query("level"),
+		Position: c.Query("position"),
+	}
 	days := parsePeriodDays(c.DefaultQuery("period", "30d"))
 
-	stats, err := h.repo.Salaries(c.Request.Context(), stack, market)
+	stats, err := h.repo.Salaries(c.Request.Context(), filter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to aggregate salaries"})
 		return
@@ -65,13 +72,13 @@ func (h *AnalyticsHandler) export(c *gin.Context) {
 	}
 
 	if format == "pdf" {
-		h.exportPDF(c, stackLabel, market, days, stats, trends)
+		h.exportPDF(c, stackLabel, filter, days, stats, trends)
 		return
 	}
-	h.exportCSV(c, stackLabel, market, stats, trends)
+	h.exportCSV(c, stackLabel, filter, stats, trends)
 }
 
-func (h *AnalyticsHandler) exportCSV(c *gin.Context, stackLabel, market string, stats repository.SalaryStats, trends []repository.SkillTrend) {
+func (h *AnalyticsHandler) exportCSV(c *gin.Context, stackLabel string, filter repository.SalaryFilter, stats repository.SalaryStats, trends []repository.SkillTrend) {
 	c.Header("Content-Disposition", `attachment; filename="analytics.csv"`)
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 	_, _ = c.Writer.Write([]byte{0xEF, 0xBB, 0xBF}) // BOM — чтобы Excel распознал UTF-8
@@ -79,7 +86,10 @@ func (h *AnalyticsHandler) exportCSV(c *gin.Context, stackLabel, market string, 
 	w := csv.NewWriter(c.Writer)
 	_ = w.Write([]string{"Метрика", "Значение"})
 	_ = w.Write([]string{"Стек", stackLabel})
-	_ = w.Write([]string{"Рынок", market})
+	_ = w.Write([]string{"Рынок", filter.Market})
+	_ = w.Write([]string{"Страна/локация", emptyLabel(filter.Country)})
+	_ = w.Write([]string{"Уровень", emptyLabel(filter.Level)})
+	_ = w.Write([]string{"Позиция", emptyLabel(filter.Position)})
 	_ = w.Write([]string{"Средняя ЗП", strconv.Itoa(stats.AvgSalary)})
 	_ = w.Write([]string{"Мин ЗП", strconv.Itoa(stats.MinSalary)})
 	_ = w.Write([]string{"Макс ЗП", strconv.Itoa(stats.MaxSalary)})
@@ -92,9 +102,10 @@ func (h *AnalyticsHandler) exportCSV(c *gin.Context, stackLabel, market string, 
 	w.Flush()
 }
 
-func (h *AnalyticsHandler) exportPDF(c *gin.Context, stackLabel, market string, days int, stats repository.SalaryStats, trends []repository.SkillTrend) {
+func (h *AnalyticsHandler) exportPDF(c *gin.Context, stackLabel string, filter repository.SalaryFilter, days int, stats repository.SalaryStats, trends []repository.SkillTrend) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Стек: %s\nРынок: %s\nПериод трендов: %d дней\n\n", stackLabel, market, days)
+	fmt.Fprintf(&b, "Стек: %s\nРынок: %s\nСтрана/локация: %s\nУровень: %s\nПозиция: %s\nПериод трендов: %d дней\n\n",
+		stackLabel, filter.Market, emptyLabel(filter.Country), emptyLabel(filter.Level), emptyLabel(filter.Position), days)
 	fmt.Fprintf(&b, "Зарплаты:\n  Средняя: %d\n  Минимум: %d\n  Максимум: %d\n  Выборка: %d\n\n",
 		stats.AvgSalary, stats.MinSalary, stats.MaxSalary, stats.SampleCount)
 	b.WriteString("Тренды навыков:\n")
@@ -112,20 +123,38 @@ func (h *AnalyticsHandler) exportPDF(c *gin.Context, stackLabel, market string, 
 }
 
 func (h *AnalyticsHandler) salaries(c *gin.Context) {
-	stack := c.Query("stack")
-	market := c.DefaultQuery("market", "cis")
-	cacheKey := "analytics:salaries:" + market + ":" + strings.ToLower(stack)
+	filter := repository.SalaryFilter{
+		Stack:    c.Query("stack"),
+		Market:   c.DefaultQuery("market", "cis"),
+		Country:  c.Query("country"),
+		Level:    c.Query("level"),
+		Position: c.Query("position"),
+	}
+	cacheKey := "analytics:salaries:" + strings.Join([]string{
+		filter.Market,
+		strings.ToLower(filter.Stack),
+		strings.ToLower(filter.Country),
+		strings.ToLower(filter.Level),
+		strings.ToLower(filter.Position),
+	}, ":")
 
 	if h.serveFromCache(c, cacheKey) {
 		return
 	}
 
-	stats, err := h.repo.Salaries(c.Request.Context(), stack, market)
+	stats, err := h.repo.Salaries(c.Request.Context(), filter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to aggregate salaries"})
 		return
 	}
 	h.serveAndCache(c, cacheKey, stats)
+}
+
+func emptyLabel(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "все"
+	}
+	return s
 }
 
 func (h *AnalyticsHandler) trends(c *gin.Context) {

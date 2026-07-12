@@ -68,6 +68,10 @@ func main() {
 	case "rss":
 		runRSS(ctx, jobRepo, sourceRepo, *feed)
 	default:
+		if _, err := parser.NewCardParser(*source); err == nil {
+			runCard(ctx, jobRepo, sourceRepo, *source, *stack)
+			return
+		}
 		log.Fatalf("unknown source: %s", *source)
 	}
 }

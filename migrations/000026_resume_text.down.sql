@@ -1,0 +1,6 @@
+BEGIN;
+
+ALTER TABLE resumes
+    DROP COLUMN IF EXISTS resume_text;
+
+COMMIT;

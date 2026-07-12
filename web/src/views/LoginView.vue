@@ -19,13 +19,14 @@ function validEmail(v: string) {
 
 async function onSubmit() {
   error.value = ''
-  if (!validEmail(email.value)) {
+  const normalizedEmail = email.value.trim()
+  if (!validEmail(normalizedEmail)) {
     error.value = 'Неверный email'
     return
   }
   loading.value = true
   try {
-    const tokens = await login(email.value, password.value)
+    const tokens = await login(normalizedEmail, password.value)
     auth.setTokens(tokens.access_token, tokens.refresh_token)
     const redirect = (route.query.redirect as string) || '/'
     router.push(redirect)

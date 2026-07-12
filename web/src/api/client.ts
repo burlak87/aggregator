@@ -6,6 +6,11 @@ export const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+export interface TokenPair {
+  access_token: string
+  refresh_token: string
+}
+
 // Подставляем Bearer-токен из localStorage, если он есть.
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('access_token')
@@ -94,6 +99,8 @@ export interface VacancyListResponse {
 
 export interface VacancyQuery {
   q?: string
+  company?: string
+  source?: string
   stack?: string[]
   market?: string
   work_format?: string
@@ -103,6 +110,7 @@ export interface VacancyQuery {
   relocation?: boolean
   salary_min?: number
   salary_max?: number
+  rank_min?: number
   sort_by?: string
   page?: number
   per_page?: number
@@ -111,6 +119,8 @@ export interface VacancyQuery {
 export async function fetchVacancies(q: VacancyQuery = {}): Promise<VacancyListResponse> {
   const params = new URLSearchParams()
   if (q.q) params.set('q', q.q)
+  if (q.company) params.set('company', q.company)
+  if (q.source) params.set('source', q.source)
   q.stack?.forEach((s) => params.append('stack[]', s))
   if (q.market) params.set('market', q.market)
   if (q.work_format) params.set('work_format', q.work_format)
@@ -120,6 +130,7 @@ export async function fetchVacancies(q: VacancyQuery = {}): Promise<VacancyListR
   if (q.relocation) params.set('relocation', 'true')
   if (q.salary_min) params.set('salary_min', String(q.salary_min))
   if (q.salary_max) params.set('salary_max', String(q.salary_max))
+  if (q.rank_min) params.set('rank_min', String(q.rank_min))
   if (q.sort_by) params.set('sort_by', q.sort_by)
   if (q.page) params.set('page', String(q.page))
   if (q.per_page) params.set('per_page', String(q.per_page))
@@ -130,6 +141,36 @@ export async function fetchVacancies(q: VacancyQuery = {}): Promise<VacancyListR
 
 export async function fetchVacancy(id: string): Promise<Vacancy> {
   const { data } = await api.get<Vacancy>(`/api/vacancies/${id}`)
+  return data
+}
+
+export async function fetchTopRankedVacancies(limit = 7): Promise<Vacancy[]> {
+  const res = await fetchVacancies({ sort_by: 'rank', per_page: limit, page: 1 })
+  return res.data
+}
+
+export async function loginTelegramMiniApp(initData: string): Promise<TokenPair> {
+  const { data } = await api.post<TokenPair>('/api/auth/telegram-miniapp', { init_data: initData })
+  return data
+}
+
+export interface SourceStatus {
+  id: string
+  name: string
+  url: string
+  type: string
+  market: string
+  is_active: boolean
+  last_parsed_at?: string
+  total_vacancies: number
+  visible_vacancies: number
+  latest_vacancy_at?: string
+  parser_status: 'parsed' | 'disabled' | 'needs_setup' | 'no_data' | 'stale' | 'blocked'
+  status_reason: string
+}
+
+export async function fetchSourceStatus(): Promise<SourceStatus[]> {
+  const { data } = await api.get<SourceStatus[]>('/api/sources/status')
   return data
 }
 
@@ -203,13 +244,25 @@ async function downloadBlob(
   URL.revokeObjectURL(blobUrl)
 }
 
+export interface AnalyticsExportQuery {
+  stack?: string
+  market: string
+  country?: string
+  level?: string
+  position?: string
+  period: string
+}
+
 export function downloadAnalyticsExport(
   format: 'csv' | 'pdf',
-  stack: string,
-  market: string,
-  period: string,
+  query: AnalyticsExportQuery,
 ): Promise<void> {
-  return downloadBlob('/api/analytics/export', { format, stack, market, period }, `analytics.${format}`)
+  const params: Record<string, string> = { format, market: query.market, period: query.period }
+  if (query.stack) params.stack = query.stack
+  if (query.country) params.country = query.country
+  if (query.level) params.level = query.level
+  if (query.position) params.position = query.position
+  return downloadBlob('/api/analytics/export', params, `analytics.${format}`)
 }
 
 export function downloadApplicationsCSV(): Promise<void> {
@@ -218,6 +271,20 @@ export function downloadApplicationsCSV(): Promise<void> {
 
 export function downloadInterviewsICS(): Promise<void> {
   return downloadBlob('/api/applications/calendar.ics', {}, 'interviews.ics')
+}
+
+export interface CalendarFeed {
+  url: string
+}
+
+export async function fetchCalendarFeed(): Promise<CalendarFeed> {
+  const { data } = await api.get<CalendarFeed>('/api/applications/calendar/feed')
+  return data
+}
+
+export async function resetCalendarFeed(): Promise<CalendarFeed> {
+  const { data } = await api.post<CalendarFeed>('/api/applications/calendar/feed/reset')
+  return data
 }
 
 export interface VacancyAnalysis {
@@ -233,6 +300,23 @@ export interface VacancyAnalysis {
 
 export async function analyzeVacancy(id: string): Promise<VacancyAnalysis> {
   const { data } = await api.post<VacancyAnalysis>(`/api/ai/vacancy/${id}/analyze`)
+  return data
+}
+
+export type CoverLetterStyle = 'formal' | 'friendly' | 'brief'
+
+export interface CoverLetterResponse {
+  cover_letter_text: string
+}
+
+export async function generateCoverLetter(
+  vacancyId: string,
+  style: CoverLetterStyle,
+): Promise<CoverLetterResponse> {
+  const { data } = await api.post<CoverLetterResponse>('/api/ai/cover-letter', {
+    vacancy_id: vacancyId,
+    style,
+  })
   return data
 }
 
@@ -252,6 +336,99 @@ export async function roastResume(): Promise<ResumeRoast> {
   return data
 }
 
+export type ResumeAdaptTarget = 'ats' | 'hh' | 'vacancy'
+
+export interface ResumeAdaptation {
+  id: string
+  resume_id: string
+  vacancy_id?: string
+  vacancy_title?: string
+  vacancy_company?: string
+  profile_label: string
+  target: ResumeAdaptTarget
+  content: string
+  download_url: string
+  is_active: boolean
+  created_at: string
+}
+
+export interface AdaptResumeResponse {
+  adapted_text: string
+  download_url: string
+  pdf_error?: string
+  version?: ResumeAdaptation
+}
+
+export async function adaptResumeToVacancy(payload: {
+  vacancy_id: string
+  profile_label: string
+  target: ResumeAdaptTarget
+  activate?: boolean
+}): Promise<AdaptResumeResponse> {
+  const { data } = await api.post<AdaptResumeResponse>('/api/ai/resume/adapt', payload)
+  return data
+}
+
+export async function fetchResumeAdaptations(): Promise<ResumeAdaptation[]> {
+  const { data } = await api.get<ResumeAdaptation[]>('/api/ai/resume/adaptations')
+  return data
+}
+
+export async function activateResumeAdaptation(id: string): Promise<void> {
+  await api.patch(`/api/ai/resume/adaptations/${id}/activate`)
+}
+
+export async function deleteResumeAdaptation(id: string): Promise<void> {
+  await api.delete(`/api/ai/resume/adaptations/${id}`)
+}
+
+export interface AutoApplySettings {
+  enabled: boolean
+  daily_limit: number
+  stacks: string[]
+  market: string
+  specialization: string
+  salary_min: number
+  questionnaire: Record<string, string>
+  updated_at?: string
+}
+
+export interface AutoApplyStatus {
+  enabled: boolean
+  daily_limit: number
+  used_today: number
+  running: boolean
+}
+
+export interface AutofillForm {
+  fields: Record<string, string>
+  cover_letter: string
+}
+
+export async function fetchAutoApplySettings(): Promise<AutoApplySettings> {
+  const { data } = await api.get<AutoApplySettings>('/api/auto-apply/settings')
+  return data
+}
+
+export async function saveAutoApplySettings(settings: AutoApplySettings): Promise<AutoApplySettings> {
+  const { data } = await api.put<AutoApplySettings>('/api/auto-apply/settings', settings)
+  return data
+}
+
+export async function fetchAutoApplyStatus(): Promise<AutoApplyStatus> {
+  const { data } = await api.get<AutoApplyStatus>('/api/auto-apply/status')
+  return data
+}
+
+export async function runAutoApply(): Promise<void> {
+  await api.post('/api/auto-apply/run')
+}
+
+export async function fetchAutofillForm(vacancyId: string): Promise<AutofillForm> {
+  const { data } = await api.get<AutofillForm>(`/api/auto-apply/form/${vacancyId}`)
+  return data
+}
+
 export interface AuthTokens {
   access_token: string
   refresh_token: string
@@ -262,8 +439,8 @@ export async function login(email: string, password: string): Promise<AuthTokens
   return data
 }
 
-export async function register(email: string, password: string, name: string): Promise<AuthTokens> {
-  const { data } = await api.post<AuthTokens>('/api/auth/register', { email, password, name })
+export async function register(email: string, password: string, name: string, referralCode = ''): Promise<AuthTokens> {
+  const { data } = await api.post<AuthTokens>('/api/auth/register', { email, password, name, referral_code: referralCode })
   return data
 }
 
@@ -280,8 +457,16 @@ export interface SkillTrend {
   trend: 'up' | 'down' | 'flat'
 }
 
-export async function fetchSalaries(stack: string, market: string): Promise<SalaryStats> {
-  const { data } = await api.get<SalaryStats>('/api/analytics/salaries', { params: { stack, market } })
+export interface SalaryQuery {
+  stack?: string
+  market: string
+  country?: string
+  level?: string
+  position?: string
+}
+
+export async function fetchSalaries(query: SalaryQuery): Promise<SalaryStats> {
+  const { data } = await api.get<SalaryStats>('/api/analytics/salaries', { params: query })
   return data
 }
 
@@ -304,6 +489,32 @@ export async function fetchProfile(): Promise<UserProfile> {
   return data
 }
 
+export interface ReferralStats {
+  code: string
+  registered_count: number
+  premium_count: number
+}
+
+export async function fetchReferralStats(): Promise<ReferralStats> {
+  const { data } = await api.get<ReferralStats>('/api/users/me/referrals')
+  return data
+}
+
+export interface Achievement {
+  code: string
+  title: string
+  description: string
+  points: number
+  unlocked_at?: string
+  progress: number
+  target: number
+}
+
+export async function fetchAchievements(): Promise<Achievement[]> {
+  const { data } = await api.get<Achievement[]>('/api/users/me/achievements')
+  return data
+}
+
 export interface NotificationSettings {
   weekly_vacancies: boolean
   status_change: boolean
@@ -320,6 +531,37 @@ export async function updateNotifications(
 ): Promise<NotificationSettings> {
   const { data } = await api.patch<NotificationSettings>('/api/users/me/notifications', patch)
   return data
+}
+
+export interface SavedSearch {
+  id: string
+  label: string
+  url: string
+  query: Record<string, unknown>
+  email: boolean
+  telegram: boolean
+  created_at: string
+  updated_at: string
+}
+
+export async function fetchSavedSearches(): Promise<SavedSearch[]> {
+  const { data } = await api.get<SavedSearch[]>('/api/users/me/saved-searches')
+  return data
+}
+
+export async function saveSearch(payload: {
+  label: string
+  url: string
+  query: Record<string, unknown>
+  email: boolean
+  telegram: boolean
+}): Promise<SavedSearch> {
+  const { data } = await api.post<SavedSearch>('/api/users/me/saved-searches', payload)
+  return data
+}
+
+export async function deleteSavedSearch(id: string): Promise<void> {
+  await api.delete(`/api/users/me/saved-searches/${id}`)
 }
 
 export interface ResumeInfo {
@@ -352,6 +594,6 @@ export async function updateResumeSkills(skills: string[]): Promise<ResumeInfo> 
   return data
 }
 
-// Оплата Premium — через кнопки/виджет ЮMoney (Сборы) на странице профиля.
+// Оплата Premium — через тарифные карточки ЮMoney на странице профиля.
 // Привязка к аккаунту — по email плательщика (см. ProfileView), отдельного
 // API создания сессии нет.

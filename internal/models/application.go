@@ -29,6 +29,7 @@ type ResumeRecord struct {
 	ID               string    `json:"id"`
 	UserID           string    `json:"user_id"`
 	FileURL          string    `json:"file_url"`
+	ResumeText       string    `json:"resume_text"`
 	ParsedSkills     []string  `json:"parsed_skills"`
 	ParsedExperience string    `json:"parsed_experience"` // JSON-строка
 	ParsedEducation  string    `json:"parsed_education"`  // JSON-строка

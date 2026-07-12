@@ -40,10 +40,10 @@ func (r *ResumeRepo) Create(ctx context.Context, res models.ResumeRecord) (strin
 
 	var id string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO resumes (user_id, file_url, parsed_skills, parsed_experience, parsed_education, is_primary)
-		VALUES ($1::uuid, $2, $3, $4::jsonb, $5::jsonb, $6)
+		INSERT INTO resumes (user_id, file_url, resume_text, parsed_skills, parsed_experience, parsed_education, is_primary)
+		VALUES ($1::uuid, $2, $3, $4, $5::jsonb, $6::jsonb, $7)
 		RETURNING id`,
-		res.UserID, res.FileURL, res.ParsedSkills, exp, edu, res.IsPrimary).Scan(&id)
+		res.UserID, res.FileURL, res.ResumeText, res.ParsedSkills, exp, edu, res.IsPrimary).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("create resume: %w", err)
 	}
@@ -56,7 +56,7 @@ func (r *ResumeRepo) Create(ctx context.Context, res models.ResumeRecord) (strin
 
 func (r *ResumeRepo) GetPrimaryByUser(ctx context.Context, userID string) (*models.ResumeRecord, error) {
 	rows, err := r.client.Query(ctx, `
-		SELECT id, user_id, file_url, parsed_skills, parsed_experience::text, parsed_education::text, is_primary, created_at
+		SELECT id, user_id, file_url, COALESCE(resume_text, ''), parsed_skills, parsed_experience::text, parsed_education::text, is_primary, created_at
 		FROM resumes WHERE user_id = $1::uuid AND is_primary
 		LIMIT 1`, userID)
 	if err != nil {
@@ -69,7 +69,7 @@ func (r *ResumeRepo) GetPrimaryByUser(ctx context.Context, userID string) (*mode
 	}
 
 	var res models.ResumeRecord
-	if err := rows.Scan(&res.ID, &res.UserID, &res.FileURL, &res.ParsedSkills,
+	if err := rows.Scan(&res.ID, &res.UserID, &res.FileURL, &res.ResumeText, &res.ParsedSkills,
 		&res.ParsedExperience, &res.ParsedEducation, &res.IsPrimary, &res.CreatedAt); err != nil {
 		return nil, err
 	}

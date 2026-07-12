@@ -28,13 +28,15 @@ type CardConfig struct {
 // CardSources — реестр конфигов СНГ-источников (CSS-парсинг статической выдачи).
 var CardSources = map[string]*CardConfig{
 	"habr": {
-		Name:      "career.habr.com",
-		BaseURL:   "https://career.habr.com",
-		SearchURL: func(s string) string { return "https://career.habr.com/vacancies?q=" + url.QueryEscape(s) + "&type=all" },
-		List:      ".vacancy-card",
-		Title:     ".vacancy-card__title-link",
-		Company:   ".vacancy-card__company a",
-		Salary:    ".vacancy-card__salary",
+		Name:    "career.habr.com",
+		BaseURL: "https://career.habr.com",
+		SearchURL: func(s string) string {
+			return "https://career.habr.com/vacancies?q=" + url.QueryEscape(s) + "&type=all"
+		},
+		List:    ".vacancy-card",
+		Title:   ".vacancy-card__title-link",
+		Company: ".vacancy-card__company a",
+		Salary:  ".vacancy-card__salary",
 	},
 	"geekjob": {
 		Name:      "geekjob.ru",
@@ -61,13 +63,15 @@ var CardSources = map[string]*CardConfig{
 	// сохранённых образцов docs/samples (см. card_samples_test.go). ---
 
 	"superjob": {
-		Name:      "superjob.ru",
-		BaseURL:   "https://russia.superjob.ru",
-		SearchURL: func(s string) string { return "https://russia.superjob.ru/vacancy/search/?keywords=" + url.QueryEscape(s) },
-		List:      "[class*='f-test-vacancy-item-']",
-		Title:     "a[href*='/vakansii/']",
-		Company:   ".f-test-text-vacancy-item-company-name",
-		Salary:    ".f-test-text-company-item-salary",
+		Name:    "superjob.ru",
+		BaseURL: "https://russia.superjob.ru",
+		SearchURL: func(s string) string {
+			return "https://russia.superjob.ru/vacancy/search/?keywords=" + url.QueryEscape(s)
+		},
+		List:    "[class*='f-test-vacancy-item-']",
+		Title:   "a[href*='/vakansii/']",
+		Company: ".f-test-text-vacancy-item-company-name",
+		Salary:  ".f-test-text-company-item-salary",
 	},
 	"rabota_ru": {
 		Name:      "rabota.ru",
@@ -136,7 +140,7 @@ var CardSources = map[string]*CardConfig{
 	"gorodrabot_kz": {
 		Name:      "gorodrabot.kz",
 		BaseURL:   "https://gorodrabot.kz",
-		SearchURL: func(s string) string { return "https://kazahstan.gorodrabot.kz/" + url.PathEscape(s) },
+		SearchURL: func(s string) string { return "https://kazahstan.gorodrabot.kz/" + sourceSlug(s+" developer") },
 		List:      ".vacancy.snippet",
 		Title:     ".snippet__title-link",
 		Company:   ".snippet__meta-item_company",
@@ -157,7 +161,9 @@ var CardSources = map[string]*CardConfig{
 		BaseURL:   "https://enbek.kz",
 		SearchURL: func(s string) string { return "https://enbek.kz/ru/search/vacancy?prof=" + url.QueryEscape(s) },
 		List:      ".item-list",
-		Title:     ".title a.stretched",
+		Title:     ".title .stretched, .title a",
+		URLSel:    ".title .stretched, .title a",
+		Company:   ".company",
 		Salary:    ".price",
 	},
 	"golangprojects": {
@@ -168,6 +174,12 @@ var CardSources = map[string]*CardConfig{
 		Title:     "b",
 		URLSel:    ":self", // карточка и есть ссылка <a>
 	},
+}
+
+func sourceSlug(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.ReplaceAll(s, " ", "_")
+	return url.PathEscape(s)
 }
 
 func NewCardParser(name string) (*CardConfig, error) {
